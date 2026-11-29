@@ -44,6 +44,7 @@
 <body>
   <main class="course-topics-card">
     <h2 id="course-title">Course Topics</h2>
+    <p id="course-plan" hidden></p>
     <p id="topic-status">Verifying your Testnet course subscription...</p>
     <ol id="topic-list" hidden></ol>
     <div id="mainnet-notice" class="mainnet-notice" hidden>
@@ -122,6 +123,11 @@
       }
 
       titleBox.textContent = result.courseTitle || "Course Topics";
+      const planBox = document.getElementById("course-plan");
+      if (result.planName) {
+        planBox.textContent = "Subscription Plan: " + result.planName;
+        planBox.hidden = false;
+      }
       const topics = Array.isArray(result.topics) ? result.topics : [];
 
       list.replaceChildren();
