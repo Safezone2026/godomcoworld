@@ -79,14 +79,61 @@
       plan.textContent = "Plan: " + (subscription.plan_name || "Subscription");
 
       const status = document.createElement("p");
-      status.textContent = "Status: Active (Testnet)";
+      const expiry = document.createElement("p");
+      const countdown = document.createElement("p");
 
       const link = document.createElement("a");
       link.href = "topics.html?course=" +
         encodeURIComponent(subscription.course_slug);
       link.textContent = "▶ View Course";
 
-      card.append(title, plan, status, link);
+      const expiryDate = subscription.expires_at
+        ? new Date(subscription.expires_at)
+        : null;
+
+      if (!expiryDate || Number.isNaN(expiryDate.getTime())) {
+        status.textContent = "Status: Active (Testnet)";
+        expiry.textContent =
+          "Expiration: No expiration date recorded (legacy subscription)";
+        countdown.textContent = "No expiry timer available.";
+      } else {
+        expiry.textContent = "Expires: " + expiryDate.toLocaleString();
+
+        const updateCountdown = () => {
+          const remaining = expiryDate.getTime() - Date.now();
+
+          if (remaining <= 0) {
+            status.textContent = "Status: Expired (Testnet)";
+            countdown.textContent = "Course access has expired.";
+            link.removeAttribute("href");
+            link.textContent = "Course access expired";
+            link.setAttribute("aria-disabled", "true");
+            return false;
+          }
+
+          status.textContent = "Status: Active (Testnet)";
+
+          const days = Math.floor(remaining / 86400000);
+          const hours = Math.floor((remaining % 86400000) / 3600000);
+          const minutes = Math.floor((remaining % 3600000) / 60000);
+          const seconds = Math.floor((remaining % 60000) / 1000);
+
+          countdown.textContent =
+            "Time remaining: " + days + "d " +
+            hours + "h " + minutes + "m " + seconds + "s";
+
+          return true;
+        };
+
+        if (updateCountdown()) {
+          const timer = setInterval(() => {
+            if (!updateCountdown()) clearInterval(timer);
+          }, 1000);
+        }
+      }
+
+      card.append(title, plan, status, expiry, countdown);
+      if (link.hasAttribute("href")) card.appendChild(link);
       container.appendChild(card);
     });
   } catch (error) {
