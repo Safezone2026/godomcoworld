@@ -5,75 +5,140 @@
   const currentPath = window.location.pathname;
 
   if (
-    currentPath.endsWith("/maintenance.html") ||
-    currentPath.endsWith("/admin.html") ||
-    currentPath.endsWith("/admin-login.html") ||
-    currentPath.endsWith("/support-admin.html") ||
-    currentPath.endsWith("/privacy.html") ||
-    currentPath.endsWith("/terms.html")
+    /\/maintenance\.html$/i.test(currentPath) ||
+    /\/admin\.html$/i.test(currentPath) ||
+    /\/admin-login\.html$/i.test(currentPath) ||
+    /\/admin-courses\.html$/i.test(currentPath) ||
+    /\/support-admin\.html$/i.test(currentPath) ||
+    /\/privacy\.html$/i.test(currentPath) ||
+    /\/terms\.html$/i.test(currentPath) ||
+    /\/signin\/callback\.html$/i.test(currentPath) ||
+    /\/logistics\/admin\.html$/i.test(currentPath)
   ) return;
 
-  function getService() {
-    if (/\/marketplace\/(checkout|cart)(\.html)?$/i.test(currentPath) ||
-        /\/cart\.html$/i.test(currentPath) ||
-        /\/checkout\.html$/i.test(currentPath)) {
-      return "checkout";
-    }
+  function getService(path) {
+    path = path.toLowerCase().replace(/\/+$/, "") || "/";
 
-    if (/\/marketplace(\/|\.html|$)/i.test(currentPath)) {
-      return "marketplace";
-    }
+    // Checkout and cart
+    if (
+      /^\/cart\.html$/.test(path) ||
+      /^\/checkout\.html$/.test(path) ||
+      /^\/marketplace\/(checkout|cart)(\.html)?$/.test(path)
+    ) return "checkout";
 
-    if (/\/courses?(\/|\.html|$)/i.test(currentPath) ||
-        /\/vocational(\/|\.html|$)/i.test(currentPath) ||
-        /\/learn\.html$/i.test(currentPath)) {
-      return "courses";
-    }
+    // Marketplace
+    if (
+      /^\/marketplace(?:\/|\.html|$)/.test(path) &&
+      !/^\/marketplace\/wallet\.html$/.test(path)
+    ) return "marketplace";
 
-    if (/\/finance(-old)?\.html$/i.test(currentPath)) {
-      return "finance";
-    }
+    // Courses and learning
+    if (
+      /^\/courses?(?:\/|\.html|$)/.test(path) ||
+      /^\/vocational(?:\/|\.html|$)/.test(path) ||
+      /^\/learn\.html$/.test(path) ||
+      /^\/course\.html$/.test(path) ||
+      /^\/my-courses\.html$/.test(path)
+    ) return "courses";
+
+    // Financial services and related navigation
+    if (
+      /^\/finance(?:-old)?\.html$/.test(path) ||
+      /^\/wallet\.html$/.test(path) ||
+      /^\/history(?:\/|\.html|$)/.test(path) ||
+      /^\/marketplace\/wallet\.html$/.test(path)
+    ) return "finance";
 
     return null;
   }
 
-  async function checkMaintenance() {
+  async function getStatus() {
+    const response = await fetch(API + "/maintenance/status", {
+      method: "GET",
+      cache: "no-store"
+    });
+
+    if (!response.ok) throw new Error("Maintenance status unavailable");
+
+    const data = await response.json();
+
+    if (!data.success) throw new Error("Invalid maintenance status");
+
+    return data;
+  }
+
+  function redirectToMaintenance(data, service, returnTo) {
+    const params = new URLSearchParams({
+      service: data.globalEnabled ? "global" : service,
+      returnTo: returnTo
+    });
+
+    window.location.replace("/maintenance.html?" + params.toString());
+  }
+
+  function isBlocked(data, service) {
+    if (data.globalEnabled) return true;
+
+    const enabled = {
+      marketplace: data.marketplaceEnabled,
+      checkout: data.checkoutEnabled,
+      courses: data.coursesEnabled,
+      finance: data.financeEnabled
+    };
+
+    return !!(service && enabled[service]);
+  }
+
+  async function checkCurrentPage() {
     try {
-      const response = await fetch(API + "/maintenance/status", {
-        method: "GET",
-        cache: "no-store"
-      });
+      const data = await getStatus();
+      const service = getService(currentPath);
 
-      if (!response.ok) return;
-
-      const data = await response.json();
-      if (!data.success) return;
-
-      const service = getService();
-
-      const serviceEnabled = {
-        marketplace: data.marketplaceEnabled,
-        checkout: data.checkoutEnabled,
-        courses: data.coursesEnabled,
-        finance: data.financeEnabled
-      };
-
-      const active =
-        data.globalEnabled ||
-        (service && serviceEnabled[service]);
-
-      if (active) {
-        const params = new URLSearchParams({
-          service: data.globalEnabled ? "global" : service,
-          returnTo: currentPath + window.location.search
-        });
-
-        window.location.replace("/maintenance.html?" + params.toString());
+      if (isBlocked(data, service)) {
+        redirectToMaintenance(
+          data,
+          service,
+          currentPath + window.location.search
+        );
       }
     } catch (error) {
       console.warn("Maintenance status check unavailable:", error.message);
     }
   }
 
-  checkMaintenance();
+  // Check bottom-navigation destinations before leaving the current page.
+  document.addEventListener("click", async function (event) {
+    const link = event.target.closest("a[href]");
+
+    if (!link || !link.closest(".bottom-nav")) return;
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (link.target === "_blank" || link.hasAttribute("download")) return;
+
+    const destination = new URL(link.href, window.location.href);
+
+    if (destination.origin !== window.location.origin) return;
+
+    event.preventDefault();
+
+    try {
+      const data = await getStatus();
+      const service = getService(destination.pathname);
+
+      if (isBlocked(data, service)) {
+        redirectToMaintenance(
+          data,
+          service,
+          destination.pathname + destination.search
+        );
+        return;
+      }
+
+      window.location.href = destination.href;
+    } catch (error) {
+      console.warn("Navigation maintenance check failed:", error.message);
+      window.location.href = destination.href;
+    }
+  }, true);
+
+  checkCurrentPage();
 })();
