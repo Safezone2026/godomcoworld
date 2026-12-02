@@ -1264,33 +1264,76 @@ async function loadOrders() {
 
 // ================= SELLERS =================
 async function loadSellers() {
-  const res = await fetch(API + '/sellers');
-  const data = await res.json();
-console.log("SELLERS DATA:", data);
-  const container = document.getElementById('sellersList');
-  container.innerHTML = '';
+  try {
+    const network = getNetwork();
 
-  (data || []).forEach(s => {
-    const div = document.createElement('div');
-    div.className = 'card';
+    const res = await fetch(
+      API + '/sellers?network=' + encodeURIComponent(network)
+    );
 
-    div.innerHTML =
-  "Username: " + s.username + "<br>" +
-  "Earnings: ₦" + Number(s.earnings || 0).toLocaleString() + "<br>" +
-  "Pending: ₦" + Number(s.pending_balance || 0).toLocaleString() + "<br>" +
-  "Available: ₦" + Number(s.available_balance || 0).toLocaleString() + "<br>" +
-  "Sales: ₦" + Number(s.total_sales || 0).toLocaleString() + "<br>" +
-  "Fees: ₦" + Number(s.total_fees || 0).toLocaleString();
+    if (!res.ok) {
+      throw new Error("Could not load sellers for the selected network.");
+    }
 
-console.log("SELLER CARD:", div.innerHTML);
+    const data = await res.json();
 
-container.appendChild(div);
+    if (!Array.isArray(data)) {
+      throw new Error(data.message || "Invalid sellers response.");
+    }
 
-console.log(
-  "Seller container HTML:",
-  document.getElementById("sellersList").innerHTML
-);
-  });
+    const rateResponse = await fetch(API + '/exchange-rates');
+
+    if (!rateResponse.ok) {
+      throw new Error("Could not retrieve the exchange rate for seller amounts.");
+    }
+
+    const rateData = await rateResponse.json();
+    const nairaToUSD = Number(rateData?.rates?.NG?.rate);
+
+    if (
+      !rateData.success ||
+      !Number.isFinite(nairaToUSD) ||
+      nairaToUSD <= 0
+    ) {
+      throw new Error("The exchange-rate response is invalid.");
+    }
+
+    const piRate = nairaToUSD * 314159;
+
+    const formatSellerPi = value => {
+      const amount = Number(value || 0);
+
+      if (!Number.isFinite(amount)) {
+        return "π0";
+      }
+
+      return "π" + (amount / piRate).toLocaleString(undefined, {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 8
+      });
+    };
+
+    const container = document.getElementById('sellersList');
+    container.innerHTML = '';
+
+    data.forEach(s => {
+      const div = document.createElement('div');
+      div.className = 'card';
+
+      div.innerHTML =
+        "Username: " + s.username + "<br>" +
+        "Test-Pi Earnings: " + formatSellerPi(s.earnings) + "<br>" +
+        "Test-Pi Pending: " + formatSellerPi(s.pending_balance) + "<br>" +
+        "Test-Pi Available: " + formatSellerPi(s.available_balance) + "<br>" +
+        "Test-Pi Sales: " + formatSellerPi(s.total_sales) + "<br>" +
+        "Test-Pi Fees: " + formatSellerPi(s.total_fees);
+
+      container.appendChild(div);
+    });
+
+  } catch (error) {
+    adminShowError("sellersList", error.message);
+  }
 }
 // ================= LOGISTICS =================
 async function loadCourses() {
