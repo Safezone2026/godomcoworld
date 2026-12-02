@@ -106,19 +106,51 @@
     }
   }
 
-  // Check bottom-navigation destinations before leaving the current page.
-  document.addEventListener("click", async function (event) {
-    const link = event.target.closest("a[href]");
+  // Check internal navigation destinations before leaving the current page.
+  let navigationPending = false;
 
-    if (!link || !link.closest(".bottom-nav")) return;
+  function isExemptDestination(path) {
+    return (
+      /\/maintenance\.html$/i.test(path) ||
+      /\/admin(?:\/|\.html$)/i.test(path) ||
+      /\/admin-login\.html$/i.test(path) ||
+      /\/admin-courses\.html$/i.test(path) ||
+      /\/support-admin\.html$/i.test(path) ||
+      /\/privacy\.html$/i.test(path) ||
+      /\/terms\.html$/i.test(path) ||
+      /\/signin\/callback\.html$/i.test(path) ||
+      /\/logistics\/admin\.html$/i.test(path)
+    );
+  }
+
+  document.addEventListener("click", async function (event) {
+    const link = event.target instanceof Element
+      ? event.target.closest("a[href]")
+      : null;
+
+    if (!link) return;
+    if (event.defaultPrevented) return;
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     if (link.target === "_blank" || link.hasAttribute("download")) return;
 
     const destination = new URL(link.href, window.location.href);
 
     if (destination.origin !== window.location.origin) return;
+    if (destination.protocol !== "http:" && destination.protocol !== "https:") return;
+
+    // Allow in-page anchors.
+    if (
+      destination.pathname === window.location.pathname &&
+      destination.search === window.location.search
+    ) return;
+
+    // Keep administration and essential access pages available.
+    if (isExemptDestination(destination.pathname)) return;
 
     event.preventDefault();
+
+    if (navigationPending) return;
+    navigationPending = true;
 
     try {
       const data = await getStatus();
@@ -135,8 +167,9 @@
 
       window.location.href = destination.href;
     } catch (error) {
+      navigationPending = false;
       console.warn("Navigation maintenance check failed:", error.message);
-      window.location.href = destination.href;
+      alert("Godomcoworld could not verify maintenance status. Please check your connection and try again.");
     }
   }, true);
 
