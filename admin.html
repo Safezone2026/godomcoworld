@@ -66,6 +66,72 @@
   </button>
   <p>Testnet Pi withdrawals require a verified Admin Pi identity.</p>
 </div>
+<section class="card" id="maintenanceControlCard"
+         style="margin:20px 0;border:2px solid #d97706;">
+  <h2>🛠️ Testnet Maintenance Control</h2>
+  <p>These controls affect Godomcoworld Testnet only.</p>
+
+  <div id="maintenanceStatus"
+       style="padding:10px;margin:10px 0;background:#263238;border-radius:6px;">
+    Loading maintenance status...
+  </div>
+
+  <label style="display:block;margin:12px 0;">
+    <input type="checkbox" id="maintenanceGlobal">
+    <strong>Enable GLOBAL maintenance</strong>
+  </label>
+
+  <hr>
+  <h3>Selective Service Maintenance</h3>
+
+  <label style="display:block;margin:10px 0;">
+    <input type="checkbox" id="maintenanceMarketplace">
+    Marketplace
+  </label>
+
+  <label style="display:block;margin:10px 0;">
+    <input type="checkbox" id="maintenanceCheckout">
+    Checkout and Payments
+  </label>
+
+  <label style="display:block;margin:10px 0;">
+    <input type="checkbox" id="maintenanceCourses">
+    Courses and Subscriptions
+  </label>
+
+  <label style="display:block;margin:10px 0;">
+    <input type="checkbox" id="maintenanceFinance">
+    Financial Services
+  </label>
+
+  <label for="maintenanceAnnouncement"
+         style="display:block;margin-top:15px;">
+    <strong>Maintenance announcement</strong>
+  </label>
+  <textarea id="maintenanceAnnouncement"
+            maxlength="1000"
+            rows="4"
+            style="width:100%;box-sizing:border-box;margin-top:6px;"
+            placeholder="Tell users what maintenance is taking place..."></textarea>
+
+  <label for="maintenanceReturnAt"
+         style="display:block;margin-top:15px;">
+    <strong>Expected return date and time (optional)</strong>
+  </label>
+  <input type="datetime-local" id="maintenanceReturnAt"
+         style="display:block;margin-top:6px;max-width:100%;">
+
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;">
+    <button type="button" onclick="saveMaintenanceSettings()">
+      Save Maintenance Settings
+    </button>
+    <button type="button" onclick="loadMaintenanceSettings()">
+      Reload Status
+    </button>
+  </div>
+  <p id="maintenanceSaveMessage" aria-live="polite"></p>
+</section>
+
 <div class="card">
   <h3>Admin Pi Testnet Withdrawal History</h3>
   <div id="adminPiWithdrawalsList">Loading...</div>
@@ -272,6 +338,7 @@ async function login() {
     await loadAll();
     await loadAdminPiIdentity();
     await loadAdminPiWithdrawals();
+    await loadMaintenanceSettings();
   } catch (error) {
     alert(error.message || "Could not sign in to the Testnet admin dashboard.");
   }
@@ -350,6 +417,75 @@ async function adminFetch(path, options = {}) {
     throw new Error(data.message || "Request failed (" + response.status + ")");
   }
   return data;
+}
+
+async function loadMaintenanceSettings() {
+  const status = document.getElementById("maintenanceStatus");
+  const message = document.getElementById("maintenanceSaveMessage");
+
+  try {
+    const data = await adminFetch("/admin/maintenance-settings");
+
+    document.getElementById("maintenanceGlobal").checked = !!data.globalEnabled;
+    document.getElementById("maintenanceMarketplace").checked = !!data.marketplaceEnabled;
+    document.getElementById("maintenanceCheckout").checked = !!data.checkoutEnabled;
+    document.getElementById("maintenanceCourses").checked = !!data.coursesEnabled;
+    document.getElementById("maintenanceFinance").checked = !!data.financeEnabled;
+    document.getElementById("maintenanceAnnouncement").value = data.announcement || "";
+
+    const returnInput = document.getElementById("maintenanceReturnAt");
+    if (data.expectedReturnAt) {
+      const date = new Date(data.expectedReturnAt);
+      const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+      returnInput.value = localDate.toISOString().slice(0, 16);
+    } else {
+      returnInput.value = "";
+    }
+
+    const active = [];
+    if (data.globalEnabled) active.push("GLOBAL");
+    if (data.marketplaceEnabled) active.push("Marketplace");
+    if (data.checkoutEnabled) active.push("Checkout and Payments");
+    if (data.coursesEnabled) active.push("Courses");
+    if (data.financeEnabled) active.push("Financial Services");
+
+    status.textContent = active.length
+      ? "Maintenance ACTIVE: " + active.join(", ")
+      : "All Testnet services are currently operational.";
+
+    if (message) message.textContent = "";
+  } catch (error) {
+    status.textContent = "Could not load maintenance settings: " + error.message;
+  }
+}
+
+async function saveMaintenanceSettings() {
+  const message = document.getElementById("maintenanceSaveMessage");
+  const returnValue = document.getElementById("maintenanceReturnAt").value;
+
+  const settings = {
+    globalEnabled: document.getElementById("maintenanceGlobal").checked,
+    marketplaceEnabled: document.getElementById("maintenanceMarketplace").checked,
+    checkoutEnabled: document.getElementById("maintenanceCheckout").checked,
+    coursesEnabled: document.getElementById("maintenanceCourses").checked,
+    financeEnabled: document.getElementById("maintenanceFinance").checked,
+    announcement: document.getElementById("maintenanceAnnouncement").value,
+    expectedReturnAt: returnValue ? new Date(returnValue).toISOString() : null
+  };
+
+  try {
+    message.textContent = "Saving...";
+    await adminFetch("/admin/maintenance-settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(settings)
+    });
+
+    message.textContent = "Testnet maintenance settings saved successfully.";
+    await loadMaintenanceSettings();
+  } catch (error) {
+    message.textContent = "Save failed: " + error.message;
+  }
 }
 
 function adminShowError(containerId, message) {

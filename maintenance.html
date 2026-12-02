@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Godomcoworld | Maintenance</title>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  min-height:100vh;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:20px;
+  font-family:Arial,sans-serif;
+  background:#101827;
+  color:#fff;
+}
+.card{
+  width:100%;
+  max-width:540px;
+  padding:35px 25px;
+  text-align:center;
+  background:#1e293b;
+  border-radius:16px;
+  border:1px solid #475569;
+}
+.icon{font-size:55px}
+h1{color:#fbbf24}
+p{line-height:1.7;color:#dbeafe}
+#returnTime{color:#fbbf24;font-weight:bold}
+button{
+  padding:12px 22px;
+  border:0;
+  border-radius:8px;
+  background:#16a34a;
+  color:white;
+  font-weight:bold;
+  cursor:pointer;
+}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="icon">🛠️</div>
+  <h1>We'll Be Back Soon!</h1>
+  <h2>Godomcoworld Maintenance</h2>
+  <p id="announcement">
+    We're carrying out improvements to Godomcoworld.
+    Thank you for your patience.
+  </p>
+  <p id="returnTime"></p>
+  <p>We appreciate your understanding while we improve your experience.</p>
+  <button onclick="checkAgain()">Check Again</button>
+</div>
+
+<script>
+const API = "https://godomcoworld-backend-testnet.onrender.com";
+const params = new URLSearchParams(location.search);
+const returnTo = params.get("returnTo") || "/home.html";
+
+async function checkAgain() {
+  try {
+    const response = await fetch(API + "/maintenance/status", {
+      cache: "no-store"
+    });
+
+    if (!response.ok) throw new Error("Status unavailable");
+
+    const data = await response.json();
+
+    document.getElementById("announcement").textContent =
+      data.announcement ||
+      "We're carrying out improvements to Godomcoworld. Thank you for your patience.";
+
+    if (data.expectedReturnAt) {
+      const date = new Date(data.expectedReturnAt);
+      document.getElementById("returnTime").textContent =
+        "Expected return: " + date.toLocaleString();
+    } else {
+      document.getElementById("returnTime").textContent = "";
+    }
+
+    const service = params.get("service");
+    const serviceEnabled = {
+      marketplace: data.marketplaceEnabled,
+      checkout: data.checkoutEnabled,
+      courses: data.coursesEnabled,
+      finance: data.financeEnabled
+    };
+
+    const stillActive =
+      data.globalEnabled ||
+      (service !== "global" && serviceEnabled[service]);
+
+    if (!stillActive) {
+      location.replace(returnTo);
+    } else {
+      document.getElementById("announcement").textContent =
+        data.announcement ||
+        "This service is temporarily undergoing maintenance.";
+    }
+  } catch (error) {
+    document.getElementById("announcement").textContent =
+      "We are temporarily unable to check service availability. Please try again shortly.";
+  }
+}
+
+checkAgain();
+</script>
+</body>
+</html>
