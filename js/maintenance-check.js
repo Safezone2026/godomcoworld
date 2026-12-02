@@ -124,6 +124,8 @@
   }
 
   document.addEventListener("click", async function (event) {
+    alert("DIAGNOSTIC 1: Navigation click handler is running.");
+
     const link = event.target instanceof Element
       ? event.target.closest("a[href]")
       : null;
@@ -155,6 +157,12 @@
     try {
       const data = await getStatus();
       const service = getService(destination.pathname);
+
+      alert(
+        "DIAGNOSTIC 2: Service=" + service +
+        "\\nFinance maintenance=" + data.financeEnabled +
+        "\\nGlobal maintenance=" + data.globalEnabled
+      );
 
       if (isBlocked(data, service)) {
         redirectToMaintenance(
