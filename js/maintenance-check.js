@@ -163,14 +163,23 @@ const link = event.target instanceof Element
     if (isExemptDestination(destination.pathname)) return;
 
     event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
 
     if (navigationPending) return;
     navigationPending = true;
 
     try {
       const data = await getStatus();
-      const service = getService(destination.pathname);
-if (isBlocked(data, service)) {
+
+      const clickedHref = (link.getAttribute("href") || "").toLowerCase();
+
+      const service =
+        /(?:^|\/)finance(?:-old)?\.html(?:[?#]|$)/.test(clickedHref)
+          ? "finance"
+          : getService(destination.pathname);
+
+      if (isBlocked(data, service)) {
         redirectToMaintenance(
           data,
           service,
@@ -183,7 +192,7 @@ if (isBlocked(data, service)) {
     } catch (error) {
       navigationPending = false;
       console.warn("Navigation maintenance check failed:", error.message);
-      alert("Godomcoworld could not verify maintenance status. Please check your connection and try again.");
+      console.warn("Navigation paused because maintenance status could not be verified.");
     }
   }, true);
 
