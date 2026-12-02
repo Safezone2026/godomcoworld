@@ -49,6 +49,21 @@
       /^\/marketplace\/wallet\.html$/.test(path)
     ) return "finance";
 
+    // Fallback: recognise service pages by their filename.
+    const page = path.split("/").pop();
+
+    if (page === "finance.html" || page === "finance-old.html") {
+      return "finance";
+    }
+
+    if (page === "learn.html" || page === "course.html" || page === "my-courses.html") {
+      return "courses";
+    }
+
+    if (page === "cart.html" || page === "checkout.html") {
+      return "checkout";
+    }
+
     return null;
   }
 
@@ -124,9 +139,7 @@
   }
 
   document.addEventListener("click", async function (event) {
-    alert("DIAGNOSTIC 1: Navigation click handler is running.");
-
-    const link = event.target instanceof Element
+const link = event.target instanceof Element
       ? event.target.closest("a[href]")
       : null;
 
@@ -157,14 +170,7 @@
     try {
       const data = await getStatus();
       const service = getService(destination.pathname);
-
-      alert(
-        "DIAGNOSTIC 2: Path=" + destination.pathname + "\\nService=" + service +
-        "\\nFinance maintenance=" + data.financeEnabled +
-        "\\nGlobal maintenance=" + data.globalEnabled
-      );
-
-      if (isBlocked(data, service)) {
+if (isBlocked(data, service)) {
         redirectToMaintenance(
           data,
           service,
