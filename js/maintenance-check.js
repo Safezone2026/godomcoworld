@@ -159,7 +159,7 @@
       const service = getService(destination.pathname);
 
       alert(
-        "DIAGNOSTIC 2: Service=" + service +
+        "DIAGNOSTIC 2: Path=" + destination.pathname + "\\nService=" + service +
         "\\nFinance maintenance=" + data.financeEnabled +
         "\\nGlobal maintenance=" + data.globalEnabled
       );
