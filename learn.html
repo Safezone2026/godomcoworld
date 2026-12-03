@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <title>Learn Technology - Godomcoworld</title>
   <link rel="stylesheet" href="CSS/style.css">
-  </head>
+    <link rel="stylesheet" href="/css/bottom-nav.css">
+</head>
   <body>
     <header>
       <div class="logo">
@@ -49,58 +50,41 @@ document.querySelectorAll(".logo").forEach(el => {
   el.innerHTML = '<img src="/images/logo.png" class="app-logo">';
 });
     </script>
-<nav class="bottom-nav">
-
-<a href="index.html">
-<span>🏠</span>
-<p>Home</p>
-</a>
-
-<a href="learn.html">
-<span>🎓</span>
-<p>Learn</p>
-</a>
-
-<a href="course.html">
-<span>📚</span>
-<p>Courses</p>
-</a>
-
-<a href="/marketplace/index.html">
-<span>🛒</span>
-<p>Market</p>
-</a>
-
-<a href="finance.html">
-<span>💰</span>
-<p>Finance</p>
-</a>
-
-<a href="login.html">
-<span>🔐</span>
-<p>Login</p>
-</a>
-  <a href="verify.html">
-<span>🔍</span>
-<p>Verify</p>
+<!-- Godomcoworld Four-Button Navigation -->
+<nav class="gc-bottom-nav" aria-label="Main navigation">
+  <a href="/index.html">
+    <span class="gc-nav-icon">🏠</span><span class="gc-nav-label">Home</span>
   </a>
-  <a href="support.html">
-<span>🆘</span>
-<p>Support</p>
-</a>
-
-<a href="chatbot.html">
-<span>🤖</span>
-<p>Chat</p>
+  <a href="/marketplace/index.html">
+    <span class="gc-nav-icon">🛒</span><span class="gc-nav-label">Market</span>
   </a>
-
-<a href="dashboard.html">
-<span>📊</span>
-<p>Dashboard</p>
-</a>
- </nav>
+  <a href="/marketplace/wallet.html">
+    <span class="gc-nav-icon">👛</span><span class="gc-nav-label">Wallet</span>
+  </a>
+  <button type="button" id="gcMenuButton" aria-expanded="false" aria-controls="gcMenuPanel">
+    <span class="gc-nav-icon">☰</span><span class="gc-nav-label">Menu</span>
+  </button>
+</nav>
+<section class="gc-menu-panel" id="gcMenuPanel" hidden aria-label="More Godomcoworld features">
+  <h2>Explore Godomcoworld</h2>
+  <div class="gc-menu-grid">
+    <a href="/learn.html">🎓 <span>Learn</span></a>
+    <a href="/courses.html">📚 <span>Courses</span></a>
+    <a href="/finance.html">💰 <span>Finance</span></a>
+    <a href="/history.html">🧾 <span>History</span></a>
+    <a href="/login.html">🔐 <span>Login</span></a>
+    <a href="/chatbot.html">🤖 <span>Chat / AI Help</span></a>
+    <a href="/dashboard.html">📊 <span>Dashboard</span></a>
+    <a href="/verify.html">🔍 <span>Verify</span></a>
+    <a href="/support.html">🆘 <span>Support</span></a>
+    <a href="/seller-dashboard.html">📈 <span>Seller Earnings</span></a>
+    <a href="/seller-orders.html">📦 <span>Seller Orders</span></a>
+    <a href="/cart.html">🛒 <span>Cart</span></a>
+  </div>
+</section>
 <script src="js/dev-console.js"></script>
 
 <script src="/js/maintenance-check.js?v=20261202-1745"></script>
+  <script src="/js/bottom-nav.js"></script>
 </body>
 </html>
