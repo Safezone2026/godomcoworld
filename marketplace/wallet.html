@@ -1598,89 +1598,131 @@ async function requestTransactionAuthorization(operationName){
 }
 
 
-// ================= TRANSFER PI =================
-async function sendPi(){
-
-  const toWalletId =
-    prompt("Enter receiver wallet ID:");
-
-  if(toWalletId === null || !toWalletId.trim()){
-    return;
+// ================= BLOCKCHAIN SEND PI =================
+async function sendPi() {
+  if (String(currentNetwork).toLowerCase() !== "testnet") {
+    return alert("Blockchain Pi sending is currently available on Testnet only.");
   }
 
-  const amountText =
-    prompt("Enter Pi to send:");
+  const pendingKey = "pendingPiSend_" + walletId;
+  let pendingRequest = null;
 
-  if(amountText === null){
-    return;
+  try {
+    pendingRequest = JSON.parse(
+      localStorage.getItem(pendingKey) || "null"
+    );
+  } catch (_) {
+    localStorage.removeItem(pendingKey);
   }
+
+  const amountText = prompt(
+    pendingRequest
+      ? "A previous Pi send is awaiting confirmation. Enter the same amount to retry:"
+      : "Enter Pi amount to send:"
+  );
+
+  if (amountText === null) return;
 
   const amount = Number(amountText);
 
-  if(!Number.isFinite(amount) || amount <= 0){
-    return alert("Invalid Pi amount.");
+  if (
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    Math.round(amount * 1e8) !== amount * 1e8
+  ) {
+    return alert("Enter a valid Pi amount with no more than 8 decimal places.");
+  }
+
+  if (pendingRequest && Number(pendingRequest.amount) !== amount) {
+    return alert(
+      "A previous Pi send is still awaiting confirmation. " +
+      "Retry its original amount before starting another send."
+    );
   }
 
   const authorizationToken =
-    await requestTransactionAuthorization("send Pi");
+    await requestTransactionAuthorization("send Pi to your Pi account");
 
-  if(!authorizationToken){
-    return;
+  if (!authorizationToken) return;
+
+  if (!pendingRequest) {
+    const requestKey = (
+      typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : Date.now() + "-" + Math.random().toString(36).slice(2)
+    );
+
+    pendingRequest = {
+      requestKey,
+      amount
+    };
+
+    localStorage.setItem(
+      pendingKey,
+      JSON.stringify(pendingRequest)
+    );
   }
 
-  try{
-
-    const res = await fetch(
-      API + "/wallet/transfer",
-      {
-        method:"POST",
-        headers:{
-          "Content-Type":"application/json"
-        },
-        body:JSON.stringify({
-          fromWalletId: walletId,
-          toWalletId: toWalletId.trim(),
-          network: currentNetwork,
-          amount,
-          currency: "PI",
-          authorizationToken
-        })
-      }
-    );
+  try {
+    const res = await fetch(API + "/wallet/send-pi", {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        walletId,
+        network: currentNetwork,
+        amount,
+        requestKey: pendingRequest.requestKey,
+        authorizationToken
+      })
+    });
 
     const data = await res.json();
 
     clearTransactionAuthorization();
 
-    alert(
-      data.message ||
-      (data.success
-        ? "Pi transfer completed."
-        : "Pi transfer failed.")
-    );
+    if (data.success && data.status === "completed") {
+      localStorage.removeItem(pendingKey);
 
-    if(data.success){
+      alert(
+        "Pi blockchain payout completed successfully.\n\n" +
+        "Amount: π" + amount.toFixed(8) +
+        "\nTransaction ID: " + (data.txid || "Confirmed")
+      );
 
       await loadBalance();
       await updateWalletDisplay();
-      await loadSwapHistory();
       await loadWithdrawals();
 
+      return;
     }
 
-  }catch(err){
+    if (data.pending || res.status === 202) {
+      alert(
+        (data.message || "Your Pi payout is being processed.") +
+        "\n\nRequest ID: " + pendingRequest.requestKey
+      );
+      return;
+    }
 
+    // No payout was reserved; allow a corrected new request.
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
+      localStorage.removeItem(pendingKey);
+    }
+
+    alert(data.message || "Unable to complete Pi blockchain payout.");
+
+  } catch (error) {
     clearTransactionAuthorization();
 
-    console.error(
-      "Pi transfer error:",
-      err
-    );
+    console.error("Blockchain Pi send error:", error);
 
     alert(
-      "Unable to complete Pi transfer."
+      "Connection interrupted. Your request ID has been preserved. " +
+      "Retry the same amount to check or resume the payout."
     );
-
   }
 }
 
