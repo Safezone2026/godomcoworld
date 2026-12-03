@@ -71,7 +71,7 @@
       return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
     }
 
-    function displayOrder(order) {
+    function displayOrder(order, piRate) {
       const card = document.createElement("article");
       card.className = "order-card";
 
@@ -85,7 +85,12 @@
       addText(meta, "p", "Order status: " + (order.status || "Pending"));
       addText(meta, "p", "Delivery status: " + (order.delivery_status || "Pending"));
       addText(meta, "p", "Payment: " + (order.payment_status || "Pending"));
-      addText(meta, "p", "Total: π" + Number(order.total || 0).toFixed(8));
+      const currency = String(order.payment_currency || "").toUpperCase();
+      const rawTotal = Number(order.total || 0);
+      const displayTotal = (!currency || currency === "NG")
+        ? rawTotal / piRate
+        : rawTotal;
+      addText(meta, "p", "Total: π" + displayTotal.toFixed(8));
       addText(meta, "p", "Placed: " + formatDate(order.created_at));
 
       addText(meta, "p", "Logistics Rider: " + (order.assigned_rider || "Not assigned yet"));
@@ -129,8 +134,30 @@
           return;
         }
 
+        const needsNairaConversion = data.orders.some(order => {
+          const currency = String(order.payment_currency || "").toUpperCase();
+          return !currency || currency === "NG";
+        });
+
+        let piRate = null;
+
+        if (needsNairaConversion) {
+          const rateResponse = await fetch(API + "/exchange-rates", {
+            cache: "no-store"
+          });
+          const rateData = await rateResponse.json();
+          const nairaToUSD = Number(rateData.rates?.NG?.rate);
+          piRate = nairaToUSD * 314159;
+
+          if (!rateResponse.ok || !Number.isFinite(piRate) || piRate <= 0) {
+            throw new Error("Unable to retrieve the Naira-to-Pi conversion rate.");
+          }
+        } else {
+          piRate = 1;
+        }
+
         message.textContent = data.orders.length + " order(s) found.";
-        data.orders.forEach(displayOrder);
+        data.orders.forEach(order => displayOrder(order, piRate));
       } catch (error) {
         message.textContent = error.message || "Unable to load orders. Please try again.";
       }
