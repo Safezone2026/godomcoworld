@@ -88,9 +88,7 @@
       addText(meta, "p", "Total: π" + Number(order.total || 0).toFixed(8));
       addText(meta, "p", "Placed: " + formatDate(order.created_at));
 
-      if (order.seller_username) {
-        addText(meta, "p", "Seller: " + order.seller_username);
-      }
+      addText(meta, "p", "Logistics Rider: " + (order.assigned_rider || "Not assigned yet"));
 
       card.appendChild(meta);
 
