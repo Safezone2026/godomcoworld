@@ -690,6 +690,7 @@ async function createPendingU2AMarketplaceOrder(cart, username, amount, method =
 
   const response = await fetch(TESTNET_API + "/api/checkout", {
     method: "POST",
+    credentials: "include",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify(body)
   });

@@ -276,12 +276,13 @@ document.getElementById("disputeBtn").onclick = async function(){
 
 // ================= AUTO LOAD =================
 window.onload = function(){
+  const params = new URLSearchParams(window.location.search);
+  const requestedOrderId = params.get("orderId");
+  const lastOrderId = localStorage.getItem("lastOrderId");
+  const orderId = requestedOrderId || lastOrderId;
 
-  let lastOrderId = localStorage.getItem("lastOrderId");
-
-  if(lastOrderId){
-    document.getElementById("trackingInput").value = lastOrderId;
-
+  if(orderId){
+    document.getElementById("trackingInput").value = orderId;
     setTimeout(() => {
       trackOrder();
     }, 500);

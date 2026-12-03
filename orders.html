@@ -1,55 +1,139 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-<title>My Orders - Godomcoworld</title>
-<link rel="stylesheet" href="../css/style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Orders - Godomcoworld</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/bottom-nav.css">
+  <style>
+    body { padding: 16px 14px 105px; }
+    .orders-wrap { max-width: 760px; margin: 20px auto; }
+    .order-card {
+      background: var(--card-bg, #fff);
+      border: 1px solid #ddd;
+      border-radius: 12px;
+      padding: 16px;
+      margin: 14px 0;
+      overflow-wrap: anywhere;
+    }
+    .order-card h3 { margin-top: 0; }
+    .order-meta { line-height: 1.8; }
+    .order-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+    .order-actions a, .reload-button {
+      display: inline-block;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: #176b43;
+      color: white;
+      text-decoration: none;
+      border: 0;
+    }
+    #ordersMessage { padding: 14px 0; }
+  </style>
 </head>
-
 <body>
+  <main class="orders-wrap">
+    <h2>📦 My Orders</h2>
+    <p>Your Testnet marketplace purchases and delivery status.</p>
+    <button class="reload-button" id="reloadOrders" type="button">Refresh Orders</button>
+    <div id="ordersMessage" role="status">Loading your orders…</div>
+    <section id="ordersList"></section>
+  </main>
 
-<h2>My Order</h2>
+  <script>
+  (() => {
+    const API = "https://godomcoworld-backend-testnet.onrender.com";
+    const message = document.getElementById("ordersMessage");
+    const list = document.getElementById("ordersList");
 
-<p id="status"></p>
-<p id="details"></p>
+    function addText(parent, tag, value, className) {
+      const el = document.createElement(tag);
+      el.textContent = value;
+      if (className) el.className = className;
+      parent.appendChild(el);
+      return el;
+    }
 
-<button onclick="confirmDelivery()">Confirm Delivery</button>
+    function formatDate(value) {
+      if (!value) return "Date unavailable";
+      const date = new Date(value);
+      return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+    }
 
-<script>
+    function displayOrder(order) {
+      const card = document.createElement("article");
+      card.className = "order-card";
 
-// LOAD ORDER
-let status = localStorage.getItem("order_status") || "No Order";
+      addText(card, "h3", "Order #" + order.order_id);
+      const meta = document.createElement("div");
+      meta.className = "order-meta";
 
-document.getElementById("status").innerText = "Status: " + status;
+      const items = Array.isArray(order.items) ? order.items : [];
+      const names = items.map(item => item.name || item.productName || "Product");
+      addText(meta, "p", "Products: " + (names.join(", ") || "Order items"));
+      addText(meta, "p", "Order status: " + (order.status || "Pending"));
+      addText(meta, "p", "Delivery status: " + (order.delivery_status || "Pending"));
+      addText(meta, "p", "Payment: " + (order.payment_status || "Pending"));
+      addText(meta, "p", "Total: π" + Number(order.total || 0).toFixed(8));
+      addText(meta, "p", "Placed: " + formatDate(order.created_at));
 
-document.getElementById("details").innerText =
-"Product: $" + localStorage.getItem("cart_price");
+      if (order.seller_username) {
+        addText(meta, "p", "Seller: " + order.seller_username);
+      }
 
-// CONFIRM DELIVERY
-function confirmDelivery(){
+      card.appendChild(meta);
 
-let productPrice = Number(localStorage.getItem("cart_price")) || 0;
-let platformFee = Number(localStorage.getItem("platform_fee")) || 0;
+      const actions = document.createElement("div");
+      actions.className = "order-actions";
+      const track = document.createElement("a");
+      track.href = "/logistics/track.html?orderId=" + encodeURIComponent(order.order_id);
+      track.textContent = "Track Order";
+      actions.appendChild(track);
+      card.appendChild(actions);
 
-let sellerAmount = productPrice;
-let platformEarning = platformFee;
+      list.appendChild(card);
+    }
 
-localStorage.setItem("order_status","delivered");
+    async function loadOrders() {
+      list.replaceChildren();
+      message.textContent = "Loading your orders…";
 
-let wallet = localStorage.getItem("seller_wallet");
+      try {
+        const response = await fetch(API + "/my-orders", {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store"
+        });
+        const data = await response.json();
 
-alert(
-"✅ Delivered\nSeller Paid: $" + sellerAmount +
-"\nPlatform Earned: $" + platformEarning +
-"\nWallet: " + wallet
-);
+        if (response.status === 401) {
+          message.textContent = "Please sign in with Pi first, then return here to view your orders.";
+          return;
+        }
 
-location.reload();
-}
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || "Could not load your orders.");
+        }
 
-</script>
+        if (!data.orders || data.orders.length === 0) {
+          message.textContent = "You have no Testnet marketplace orders yet.";
+          return;
+        }
 
-<script src="js/dev-console.js"></script>
+        message.textContent = data.orders.length + " order(s) found.";
+        data.orders.forEach(displayOrder);
+      } catch (error) {
+        message.textContent = error.message || "Unable to load orders. Please try again.";
+      }
+    }
 
-<script src="/js/maintenance-check.js?v=20261202-1745"></script>
+    document.getElementById("reloadOrders").addEventListener("click", loadOrders);
+    loadOrders();
+  })();
+  </script>
+  <script src="/js/bottom-nav.js"></script>
+  <script src="/js/dev-console.js"></script>
+  <script src="/js/maintenance-check.js?v=20261202-1745"></script>
 </body>
 </html>
