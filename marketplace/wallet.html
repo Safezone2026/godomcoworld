@@ -80,6 +80,7 @@ Reset Wallet
 
 <button onclick="depositPi()">Deposit Pi</button>
 <button onclick="sendPi()">Send Pi</button>
+<button onclick="transferInternalPi()">Internal Wallet Transfer</button>
 
 
 </div>
@@ -1722,6 +1723,111 @@ async function sendPi() {
     alert(
       "Connection interrupted. Your request ID has been preserved. " +
       "Retry the same amount to check or resume the payout."
+    );
+  }
+}
+
+// ================= INTERNAL PI WALLET TRANSFER =================
+async function transferInternalPi() {
+  if (String(currentNetwork).toLowerCase() !== "testnet") {
+    return alert("Internal Pi wallet transfers are available on Testnet only.");
+  }
+
+  if (!walletId) {
+    return alert("Wallet is not initialized.");
+  }
+
+  const recipientWalletId = prompt(
+    "Enter the recipient's Godomcoworld wallet ID:"
+  );
+
+  if (recipientWalletId === null) return;
+
+  const toWalletId = recipientWalletId.trim();
+
+  if (!toWalletId) {
+    return alert("Enter a valid recipient wallet ID.");
+  }
+
+  if (toWalletId === walletId) {
+    return alert("You cannot transfer Pi to the same wallet.");
+  }
+
+  const amountText = prompt("Enter the Pi amount to transfer:");
+
+  if (amountText === null) return;
+
+  const amount = Number(amountText);
+
+  if (
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    Math.round(amount * 1e8) !== amount * 1e8
+  ) {
+    return alert("Enter a valid Pi amount with no more than 8 decimal places.");
+  }
+
+  if (!confirm(
+    "Transfer π" + amount.toFixed(8) +
+    " to wallet " + toWalletId + "?"
+  )) {
+    return;
+  }
+
+  const authorizationToken =
+    await requestTransactionAuthorization(
+      "transfer Pi to another Godomcoworld wallet"
+    );
+
+  if (!authorizationToken) return;
+
+  try {
+    const res = await fetch(API + "/wallet/transfer", {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        fromWalletId: walletId,
+        toWalletId,
+        amount,
+        currency: "PI",
+        network: currentNetwork,
+        authorizationToken
+      })
+    });
+
+    const data = await res.json();
+
+    clearTransactionAuthorization();
+
+    if (!res.ok || !data.success) {
+      return alert(data.message || "Internal Pi transfer failed.");
+    }
+
+    const tx = data.tx || {};
+
+    alert(
+      "Internal Pi transfer completed successfully.\n\n" +
+      "Amount: π" + amount.toFixed(8) +
+      "\nRecipient: " + toWalletId +
+      "\nTransaction ID: " + (tx.txId || "Confirmed") +
+      "\nFee: " + (tx.fee ?? "Not provided") +
+      "\nGas charge: " + (tx.gas ?? "Not provided")
+    );
+
+    await loadBalance();
+    await updateWalletDisplay();
+    await loadWithdrawals();
+
+  } catch (error) {
+    clearTransactionAuthorization();
+    console.error("Internal Pi transfer error:", error);
+
+    alert(
+      "The connection was interrupted. Check your wallet balance and " +
+      "transaction history before attempting another transfer."
     );
   }
 }
