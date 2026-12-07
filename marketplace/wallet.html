@@ -565,7 +565,7 @@ async function authenticatePi() {
   try {
 
     const auth = await Pi.authenticate(
-      ["username", "payments"],
+      ["username", "payments", "wallet_address"],
       async function onIncompletePaymentFound(payment) {
 
         console.log(
