@@ -1616,6 +1616,19 @@ async function sendPi() {
     localStorage.removeItem(pendingKey);
   }
 
+  // One-time recovery for the existing Testnet π0.50 withdrawal.
+  if (
+    !pendingRequest &&
+    String(currentNetwork).toLowerCase() === "testnet" &&
+    walletId === "WALLET-0078C232"
+  ) {
+    pendingRequest = {
+      requestKey: "ad9bd247-1b25-4949-a082-e997e352f324",
+      amount: 0.5
+    };
+    localStorage.setItem(pendingKey, JSON.stringify(pendingRequest));
+  }
+
   const amountText = prompt(
     pendingRequest
       ? "A previous Pi send is awaiting confirmation. Enter the same amount to retry:"
@@ -1709,7 +1722,7 @@ async function sendPi() {
     }
 
     // No payout was reserved; allow a corrected new request.
-    if (res.status === 400 || res.status === 401 || res.status === 403) {
+    if (res.status === 400) {
       localStorage.removeItem(pendingKey);
     }
 
