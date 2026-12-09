@@ -185,7 +185,7 @@
   try {
     Pi.init({version:"2.0", sandbox:true});
 
-    const auth = await Pi.authenticate(["username"], () => {});
+    const auth = await Pi.authenticate(["username", "wallet_address"], () => {});
 
     if (!auth || !auth.accessToken) {
       throw new Error("Pi authentication was not completed.");
