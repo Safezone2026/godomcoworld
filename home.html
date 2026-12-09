@@ -819,7 +819,7 @@ async function loginPi(){
 
         await ensurePiSdkInitialized();
 
-        const scopes = ["username", "payments"];
+        const scopes = ["username", "payments", "wallet_address"];
         const auth = await Pi.authenticate(scopes);
 
         console.log("[PI SDK AUTH RESULT]", {
