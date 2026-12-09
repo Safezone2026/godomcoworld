@@ -66,6 +66,8 @@
       <div class="account-row">
         <span class="account-label">Pi User ID</span>
         <span id="piUid">Not available</span>
+      <br><strong>Pi Blockchain Wallet Address:</strong>
+      <span id="piWalletAddress">Loading...</span>
       </div>
 
 
@@ -244,5 +246,34 @@
 
 
 <script src="/js/maintenance-check.js?v=20261202-1745"></script>
+
+<script>
+(async function loadPiBlockchainWalletAddress() {
+  const display = document.getElementById("piWalletAddress");
+  if (!display) return;
+
+  try {
+    const response = await fetch(
+      "https://godomcoworld-backend-testnet.onrender.com/api/pi-account",
+      { credentials: "include" }
+    );
+    const result = await response.json();
+
+    if (!response.ok || !result.success || !result.user) {
+      throw new Error(result.message || "Account lookup failed.");
+    }
+
+    display.textContent =
+      typeof result.user.wallet_address === "string" &&
+      result.user.wallet_address.trim()
+        ? result.user.wallet_address.trim()
+        : "Not available";
+  } catch (error) {
+    console.error("Pi wallet address lookup failed:", error);
+    display.textContent = "Not available";
+  }
+})();
+</script>
+
 </body>
 </html>
