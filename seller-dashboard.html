@@ -341,7 +341,7 @@ async function authenticateSellerDashboard() {
   const sourceUsername = String(sourceResult.seller.username).trim();
 
   const auth = await Pi.authenticate(
-    ["username", "payments"],
+    ["username", "payments", "wallet_address"],
     payment => console.warn("Incomplete Pi payment:", payment)
   );
 
@@ -690,7 +690,7 @@ async function linkSellerPiIdentity() {
   try {
 
     const auth = await Pi.authenticate(
-      ["username", "payments"],
+      ["username", "payments", "wallet_address"],
       function onIncompletePaymentFound(payment) {
         console.log("Incomplete Pi payment found:", payment);
       }
@@ -896,7 +896,7 @@ async function getSellerPinAccessToken() {
   if (window.sellerAccessToken) return window.sellerAccessToken;
   if (!window.Pi) throw new Error("Pi sign-in is not available. Please sign in again.");
 
-  const auth = await Pi.authenticate(["username", "payments"], () => {});
+  const auth = await Pi.authenticate(["username", "payments", "wallet_address"], () => {});
   const token = String(auth?.accessToken || "").trim();
   if (!token) throw new Error("Unable to obtain a verified Pi access token.");
 

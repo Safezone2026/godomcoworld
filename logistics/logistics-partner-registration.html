@@ -245,7 +245,7 @@ async function registerLogistics() {
 
   try {
     const auth = await Pi.authenticate(
-      ["username", "payments"],
+      ["username", "payments", "wallet_address"],
       function (payment) {
         console.warn("Incomplete Pi payment:", payment);
       }

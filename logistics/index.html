@@ -722,7 +722,7 @@ async function linkRiderPiIdentity() {
 
   try {
     const auth = await Pi.authenticate(
-      ["username", "payments"],
+      ["username", "payments", "wallet_address"],
       payment => console.warn("Unexpected incomplete Pi payment:", payment)
     );
 
