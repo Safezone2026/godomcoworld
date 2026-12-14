@@ -135,6 +135,8 @@ background:#16a34a;
 
 <p><strong>Wallet ID:</strong> <span id="wallet">Loading...</span></p>
 
+<p><strong>Pi Blockchain Wallet Address:</strong> <span id="piWalletAddress">Checking...</span></p>
+
 <p><strong>Network:</strong> <span id="network">Loading...</span></p>
 
 <p><strong>KYC:</strong> <span id="kyc">Loading...</span></p>
@@ -179,6 +181,34 @@ params.get("network") || "Mainnet";
 
 document.getElementById("kyc").textContent =
 params.get("kyc") || "Verified";
+
+
+async function loadVerifiedPiWalletAddress(){
+    const display = document.getElementById("piWalletAddress");
+
+    try {
+        const response = await fetch(API + "/api/pi-session", {
+            method: "GET",
+            credentials: "include"
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success || !result.user) {
+            display.textContent = "Not available yet";
+            return;
+        }
+
+        display.textContent =
+            result.user.wallet_address || "Not available yet";
+
+    } catch (error) {
+        console.error("Pi wallet address lookup failed:", error);
+        display.textContent = "Not available yet";
+    }
+}
+
+loadVerifiedPiWalletAddress();
 
 function enterApp(){
 

@@ -784,50 +784,40 @@ const API =
 
 Pi.init({
     version: "2.0",
-    sandbox: true
+    sandbox: false
 });
 
 async function loginPi(){
 
     try{
 
-        alert("1. loginPi started");
-
         const scopes = [
             "username",
-            "payments"
+            "payments",
+            "wallet_address"
         ];
-
-        alert("2. About to authenticate");
 
         const auth = await Pi.authenticate(scopes);
 
-        alert("3. authenticate returned");
-
-        console.log(auth);
 
         if(!auth){
             alert("Authentication cancelled.");
             return;
         }
 
-        alert("4. accessToken received");
-
         const response = await fetch(API + "/api/pi-auth",{
             method:"POST",
+            credentials:"include",
             headers:{
                 "Content-Type":"application/json"
             },
             body:JSON.stringify({
-                accessToken: auth.accessToken
+                accessToken: auth.accessToken,
+                network: "mainnet"
             })
         });
 
-        alert("5. Backend reached");
-
         const result = await response.json();
-
-        alert("6. Backend replied");
 
         if(!result.success){
             alert(result.message);
@@ -838,7 +828,7 @@ async function loginPi(){
         // Registered sellers can be linked to their seller account separately.
         const godomcoworldUsername = result.user.username;
 
-        // Find or create this user's Testnet wallet.
+        // Find or create this user's Mainnet wallet.
         const walletResponse = await fetch(API + "/wallet/create", {
             method: "POST",
             headers: {
@@ -846,7 +836,7 @@ async function loginPi(){
             },
             body: JSON.stringify({
                 username: godomcoworldUsername,
-                network: "testnet"
+                network: "mainnet"
             })
         });
 
@@ -863,15 +853,15 @@ async function loginPi(){
         localStorage.setItem("username", godomcoworldUsername);
         localStorage.setItem("piUsername", result.user.username);
         localStorage.setItem("piUid", result.user.uid);
-        localStorage.setItem("walletNetwork", "testnet");
-        localStorage.setItem("walletId_testnet", walletResult.walletId);
+        localStorage.setItem("walletNetwork", "mainnet");
+        localStorage.setItem("walletId_mainnet", walletResult.walletId);
 
         location.href =
         "welcome.html?" +
         "username=" + encodeURIComponent(godomcoworldUsername) +
         "&piUsername=" + encodeURIComponent(result.user.username) +
         "&uid=" + encodeURIComponent(result.user.uid) +
-        "&network=testnet" +
+        "&network=mainnet" +
         "&wallet=" + encodeURIComponent(walletResult.walletId) +
         "&kyc=Verified";
 

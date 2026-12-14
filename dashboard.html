@@ -29,7 +29,50 @@
 <p>View course purchases and payments.</p>
 </div>
 
+
+<div class="card" id="piAccountCard">
+<h3>My Pi Account</h3>
+<p><strong>Pi Username:</strong> <span id="accountPiUsername">Loading...</span></p>
+<p><strong>Pi UID:</strong> <span id="accountPiUid">Loading...</span></p>
+<p><strong>Pi Blockchain Wallet Address:</strong> <span id="accountPiWalletAddress">Checking...</span></p>
 </div>
+
+</div>
+
+
+<script>
+(async function loadPiAccount(){
+    const username = document.getElementById("accountPiUsername");
+    const uid = document.getElementById("accountPiUid");
+    const address = document.getElementById("accountPiWalletAddress");
+
+    try {
+        const response = await fetch(
+            "https://godomcoworld-backend.onrender.com/api/pi-session",
+            { method: "GET", credentials: "include" }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success || !result.user) {
+            username.textContent = "Session unavailable";
+            uid.textContent = "Session unavailable";
+            address.textContent = "Not available yet";
+            return;
+        }
+
+        username.textContent = result.user.username || "Not available";
+        uid.textContent = result.user.uid || "Not available";
+        address.textContent = result.user.wallet_address || "Not available yet";
+
+    } catch (error) {
+        console.error("Pi account lookup failed:", error);
+        username.textContent = "Not available";
+        uid.textContent = "Not available";
+        address.textContent = "Not available yet";
+    }
+})();
+</script>
 
 <script src="js/dev-console.js"></script>
 </body>
