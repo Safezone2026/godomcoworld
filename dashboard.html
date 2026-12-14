@@ -1,79 +1,177 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-<title>User Dashboard</title>
-
+<title>Godomcoworld — User Dashboard</title>
 <link rel="stylesheet" href="css/style.css">
-
+<style>
+.dashboard-header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:12px;
+}
+.account-card { overflow-wrap:anywhere; }
+.account-row { margin:12px 0; }
+.account-label {
+  display:block;
+  font-weight:bold;
+  margin-bottom:4px;
+}
+.dashboard-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  margin-top:18px;
+}
+.dashboard-actions a,
+.signout-button {
+  display:inline-block;
+  padding:10px 14px;
+  border:none;
+  border-radius:6px;
+  text-decoration:none;
+  cursor:pointer;
+  font:inherit;
+}
+.signout-button {
+  background:#a51d2d;
+  color:white;
+}
+</style>
 </head>
-
 <body>
-
-<header>
-<h1>User Dashboard</h1>
+<header class="dashboard-header">
+  <h1>User Dashboard</h1>
+  <button type="button" class="signout-button" id="signOutButton">
+    Sign Out
+  </button>
 </header>
 
-<div class="container">
+<main class="container">
+  <section class="card account-card" id="piAccountCard">
+    <h2>My Pi Account</h2>
+    <div class="account-row">
+      <span class="account-label">Pi Username</span>
+      <span id="accountPiUsername">Loading...</span>
+    </div>
+    <div class="account-row">
+      <span class="account-label">Pi UID</span>
+      <span id="accountPiUid">Loading...</span>
+    </div>
+    <div class="account-row">
+      <span class="account-label">Pi Blockchain Wallet Address</span>
+      <span id="accountPiWalletAddress">Checking...</span>
+    </div>
+    <div class="account-row">
+      <span class="account-label">Network</span>
+      <span id="networkStatus">Checking...</span>
+    </div>
+  </section>
 
-<div class="card">
-<h3>My Courses</h3>
-<p>Track your learning progress.</p>
-</div>
+  <section class="card">
+    <h2>My Courses</h2>
+    <p>Continue exploring courses and learning resources.</p>
+    <div class="dashboard-actions">
+      <a href="learn.html">Learning Center</a>
+      <a href="vocational/index.html">Vocational Skills</a>
+      <a href="courses.html">View Courses</a>
+    </div>
+  </section>
 
-<div class="card">
-<h3>My Purchases</h3>
-<p>View course purchases and payments.</p>
-</div>
-
-
-<div class="card" id="piAccountCard">
-<h3>My Pi Account</h3>
-<p><strong>Pi Username:</strong> <span id="accountPiUsername">Loading...</span></p>
-<p><strong>Pi UID:</strong> <span id="accountPiUid">Loading...</span></p>
-<p><strong>Pi Blockchain Wallet Address:</strong> <span id="accountPiWalletAddress">Checking...</span></p>
-</div>
-
-</div>
-
+  <section class="card">
+    <h2>My Purchases and Wallet</h2>
+    <p>Access your wallet, transactions and marketplace.</p>
+    <div class="dashboard-actions">
+      <a href="marketplace/wallet.html">My Wallet</a>
+      <a href="history/index.html">Transaction History</a>
+      <a href="marketplace/index.html">Marketplace</a>
+    </div>
+  </section>
+</main>
 
 <script>
-(async function loadPiAccount(){
-    const username = document.getElementById("accountPiUsername");
-    const uid = document.getElementById("accountPiUid");
-    const address = document.getElementById("accountPiWalletAddress");
+(async function loadPiAccount() {
+  const username = document.getElementById("accountPiUsername");
+  const uid = document.getElementById("accountPiUid");
+  const address = document.getElementById("accountPiWalletAddress");
+  const network = document.getElementById("networkStatus");
 
-    try {
-        const response = await fetch(
-            "https://godomcoworld-backend.onrender.com/api/pi-session",
-            { method: "GET", credentials: "include" }
-        );
+  try {
+    const response = await fetch(
+      "https://godomcoworld-backend.onrender.com/api/pi-session",
+      { method: "GET", credentials: "include" }
+    );
+    const result = await response.json();
 
-        const result = await response.json();
-
-        if (!response.ok || !result.success || !result.user) {
-            username.textContent = "Session unavailable";
-            uid.textContent = "Session unavailable";
-            address.textContent = "Not available yet";
-            return;
-        }
-
-        username.textContent = result.user.username || "Not available";
-        uid.textContent = result.user.uid || "Not available";
-        address.textContent = result.user.wallet_address || "Not available yet";
-
-    } catch (error) {
-        console.error("Pi account lookup failed:", error);
-        username.textContent = "Not available";
-        uid.textContent = "Not available";
-        address.textContent = "Not available yet";
+    if (!response.ok || !result.success || !result.user) {
+      username.textContent = "Session unavailable";
+      uid.textContent = "Session unavailable";
+      address.textContent = "Not available yet";
+      network.textContent = "Mainnet";
+      return;
     }
+
+    username.textContent = result.user.username || "Not available";
+    uid.textContent = result.user.uid || "Not available";
+    address.textContent =
+      typeof result.user.wallet_address === "string" &&
+      result.user.wallet_address.trim()
+        ? result.user.wallet_address.trim()
+        : "Not available yet";
+    network.textContent =
+      result.user.network === "mainnet" ? "Mainnet" : "Mainnet";
+  } catch (error) {
+    console.error("Pi account lookup failed:", error);
+    username.textContent = "Not available";
+    uid.textContent = "Not available";
+    address.textContent = "Not available yet";
+    network.textContent = "Mainnet";
+  }
 })();
+
+document.getElementById("signOutButton").addEventListener("click", async () => {
+  if (!window.confirm("Sign out of Godomcoworld on this device?")) return;
+
+  const button = document.getElementById("signOutButton");
+  button.disabled = true;
+  button.textContent = "Signing out...";
+
+  try {
+    const response = await fetch(
+      "https://godomcoworld-backend.onrender.com/api/logout",
+      { method: "POST", credentials: "include" }
+    );
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok || result.success !== true) {
+      throw new Error("The server did not confirm logout.");
+    }
+
+    [
+      "username",
+      "piUsername",
+      "piUid",
+      "walletNetwork",
+      "walletId_mainnet"
+    ].forEach(key => localStorage.removeItem(key));
+
+    window.location.replace("home.html");
+  } catch (error) {
+    console.error("Godomcoworld logout failed:", error);
+    window.alert(
+      "Sign out could not be confirmed by the server. " +
+      "Please check your connection and try again."
+    );
+    button.disabled = false;
+    button.textContent = "Sign Out";
+  }
+});
 </script>
 
 <script src="js/dev-console.js"></script>
+<script src="/js/maintenance-check.js?v=20261202-1745"></script>
 </body>
 </html>
