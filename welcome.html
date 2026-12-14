@@ -179,8 +179,7 @@ document.getElementById("wallet").textContent =
 document.getElementById("network").textContent =
 params.get("network") || "Mainnet";
 
-document.getElementById("kyc").textContent =
-params.get("kyc") || "Verified";
+document.getElementById("kyc").textContent = "Checking...";
 
 
 async function loadVerifiedPiWalletAddress(){
@@ -196,15 +195,22 @@ async function loadVerifiedPiWalletAddress(){
 
         if (!response.ok || !result.success || !result.user) {
             display.textContent = "Not available yet";
+            document.getElementById("kyc").textContent = "Unable to verify";
             return;
         }
 
         display.textContent =
             result.user.wallet_address || "Not available yet";
 
+        document.getElementById("kyc").textContent =
+            result.user.kyc_verified === true
+                ? "Verified"
+                : "Pending verification";
+
     } catch (error) {
-        console.error("Pi wallet address lookup failed:", error);
+        console.error("Pi session lookup failed:", error);
         display.textContent = "Not available yet";
+        document.getElementById("kyc").textContent = "Unable to verify";
     }
 }
 
