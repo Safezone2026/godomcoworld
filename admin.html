@@ -1508,5 +1508,178 @@ async function loadDisputes() {
 </script>
 
 <script src="js/dev-console.js"></script>
+
+<!-- TESTNET_REWARD_POOL_ADMIN -->
+<section id="testnetRewardAdmin" hidden
+  style="max-width:850px;margin:25px auto;padding:20px;background:#172333;color:white;border-radius:12px">
+
+  <h2>🎁 Testnet Reward Pool</h2>
+  <p>Manage the π0.5 Pioneer reward pool.</p>
+
+  <div id="rewardAdminStats">
+    Loading reward pool...
+  </div>
+
+  <hr style="margin:20px 0">
+
+  <h3>Record Pool Funding / Top-up</h3>
+
+  <label for="rewardFundingAmount">Amount (Test-Pi)</label>
+  <input id="rewardFundingAmount" type="number"
+    min="0.00000001" max="1000000" step="0.00000001"
+    placeholder="80"
+    style="display:block;width:100%;padding:12px;margin:8px 0">
+
+  <label for="rewardFundingTxid">Funding transaction reference</label>
+  <input id="rewardFundingTxid" type="text" maxlength="200"
+    placeholder="Transaction ID or unique deposit reference"
+    style="display:block;width:100%;padding:12px;margin:8px 0">
+
+  <label for="rewardFundingReference">Admin note (optional)</label>
+  <input id="rewardFundingReference" type="text" maxlength="200"
+    placeholder="Initial pool funding / additional top-up"
+    style="display:block;width:100%;padding:12px;margin:8px 0">
+
+  <label style="display:block;margin:14px 0">
+    <input id="rewardFundingConfirmed" type="checkbox">
+    I have personally checked and confirmed that this deposit
+    was actually received in the Testnet app wallet.
+  </label>
+
+  <button id="saveRewardFunding" type="button"
+    style="padding:12px 18px;border:0;border-radius:7px;cursor:pointer">
+    Record Confirmed Funding
+  </button>
+
+  <p id="rewardFundingMessage" aria-live="polite"></p>
+</section>
+
+<script>
+(function () {
+  "use strict";
+
+  const API = "https://godomcoworld-backend-testnet.onrender.com";
+  const panel = document.getElementById("testnetRewardAdmin");
+  const stats = document.getElementById("rewardAdminStats");
+  const saveButton = document.getElementById("saveRewardFunding");
+  const message = document.getElementById("rewardFundingMessage");
+
+  async function loadRewardPool() {
+    stats.textContent = "Loading reward pool...";
+
+    try {
+      const response = await fetch(API + "/admin/testnet-reward-pool", {
+        credentials: "include",
+        headers: { "Accept": "application/json" }
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Admin authorization required");
+      }
+
+      stats.innerHTML = `
+        <p>Confirmed funding: <strong>π${Number(data.funded).toFixed(8)}</strong></p>
+        <p>Committed to claims: <strong>π${Number(data.committed).toFixed(8)}</strong></p>
+        <p>Available balance: <strong>π${Number(data.available).toFixed(8)}</strong></p>
+        <p>Total claims: <strong>${Number(data.claimCount)}</strong></p>
+        <p>Completed claims: <strong>${Number(data.completedCount)}</strong></p>
+        <p>Reconciliation required: <strong>${Number(data.reconciliationCount)}</strong></p>
+      `;
+    } catch (error) {
+      stats.textContent = "Unable to load pool: " + error.message;
+    }
+  }
+
+  saveButton.addEventListener("click", async function () {
+    const amount = Number(
+      document.getElementById("rewardFundingAmount").value
+    );
+    const fundingTxid =
+      document.getElementById("rewardFundingTxid").value.trim();
+    const adminReference =
+      document.getElementById("rewardFundingReference").value.trim();
+    const depositConfirmed =
+      document.getElementById("rewardFundingConfirmed").checked;
+
+    if (!Number.isFinite(amount) || amount <= 0 ||
+        !fundingTxid || !depositConfirmed) {
+      message.textContent =
+        "Enter the amount and transaction reference, then confirm receipt.";
+      return;
+    }
+
+    saveButton.disabled = true;
+    message.textContent = "Recording funding...";
+
+    try {
+      const response = await fetch(
+        API + "/admin/testnet-reward-pool/funding",
+        {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            amount,
+            fundingTxid,
+            adminReference,
+            depositConfirmed
+          })
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Funding record failed");
+      }
+
+      message.textContent =
+        "Funding recorded successfully: π" +
+        Number(data.funding.amount).toFixed(8);
+
+      document.getElementById("rewardFundingAmount").value = "";
+      document.getElementById("rewardFundingTxid").value = "";
+      document.getElementById("rewardFundingReference").value = "";
+      document.getElementById("rewardFundingConfirmed").checked = false;
+
+      await loadRewardPool();
+    } catch (error) {
+      message.textContent = error.message;
+    } finally {
+      saveButton.disabled = false;
+    }
+  });
+
+  // Only reveal the panel after the existing admin dashboard is visible.
+  function checkAdminVisibility() {
+    const dashboard = document.getElementById("dashboard");
+
+    if (dashboard && getComputedStyle(dashboard).display !== "none") {
+      panel.hidden = false;
+      loadRewardPool();
+      return true;
+    }
+
+    return false;
+  }
+
+  if (!checkAdminVisibility()) {
+    const observer = new MutationObserver(function () {
+      if (checkAdminVisibility()) observer.disconnect();
+    });
+
+    observer.observe(document.body, {
+      attributes: true,
+      childList: true,
+      subtree: true,
+      attributeFilter: ["style", "class", "hidden"]
+    });
+  }
+})();
+</script>
+<!-- END TESTNET_REWARD_POOL_ADMIN -->
+
 </body>
 </html>
