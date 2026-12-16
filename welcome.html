@@ -144,11 +144,7 @@ background:#16a34a;
 
 </div>
 
-<button onclick="enterApp()">
 
-🚀 Enter Godomcoworld
-
-</button>
 
 </div>
 
@@ -187,11 +183,7 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
 
 
 
-function enterApp(){
 
-location.href = "index.html?skipLanding=1";
-
-}
 
 </script>
 <script src="js/dev-console.js"></script>
@@ -288,11 +280,8 @@ location.href = "index.html?skipLanding=1";
   <h2>🎁 Testnet Pioneer Reward</h2>
   <p>Claim your one-time π0.5 Test-Pi reward.</p>
   <p id="rewardClaimStatus">Checking your claim status...</p>
-  <button id="openRewardClaim" type="button" disabled>
-    Claim your π0.5 Test-Pi
-  </button>
-  <button id="enterGodomcoworld" type="button" disabled>
-    🚀 Enter Godomcoworld
+  <button id="rewardActionButton" type="button" disabled>
+    Checking reward status...
   </button>
 </section>
 
@@ -328,94 +317,165 @@ location.href = "index.html?skipLanding=1";
 
   const API = "https://godomcoworld-backend-testnet.onrender.com";
   const statusText = document.getElementById("rewardClaimStatus");
-  const claimButton = document.getElementById("openRewardClaim");
-  const enterButton = document.getElementById("enterGodomcoworld");
+  const actionButton = document.getElementById("rewardActionButton");
   const modal = document.getElementById("rewardClaimModal");
   const walletInput = document.getElementById("rewardWalletAddress");
   const submitButton = document.getElementById("submitRewardClaim");
+  const closeButton = document.getElementById("closeRewardClaim");
   const message = document.getElementById("rewardClaimMessage");
 
-  let claimAllowed = false;
+  let currentClaimStatus = "unknown";
+  let actionBusy = false;
+  let claimBusy = false;
 
-  async function checkRewardStatus() {
-    claimAllowed = false;
-    enterButton.disabled = true;
-    claimButton.disabled = true;
+  function showUnavailable(text) {
+    currentClaimStatus = "unavailable";
+    actionButton.disabled = true;
+    actionButton.textContent = "Entry unavailable";
+    statusText.textContent = text;
+  }
+
+  function applyRewardStatus(data) {
+    currentClaimStatus = data.claimStatus;
+
+    if (data.claimStatus === "completed") {
+      actionButton.disabled = false;
+      actionButton.textContent = "🚀 Enter Godomcoworld";
+      statusText.textContent =
+        "✅ Your Testnet Pioneer reward has been claimed successfully." +
+        (data.blockchainTxid
+          ? " Transaction: " + data.blockchainTxid
+          : "");
+      modal.style.display = "none";
+      return;
+    }
+
+    if (data.claimStatus === "unclaimed") {
+      if (Number(data.poolAvailable) < 0.5) {
+        showUnavailable(
+          "The reward pool is temporarily exhausted. Please check again later."
+        );
+        return;
+      }
+
+      actionButton.disabled = false;
+      actionButton.textContent = "Claim your π0.5 Test-Pi";
+      statusText.textContent =
+        "Your π0.5 Test-Pi reward is ready to claim.";
+      return;
+    }
+
+    showUnavailable(
+      "Your claim is currently " +
+      String(data.claimStatus || "unconfirmed") +
+      ". Entry is unavailable until the backend confirms completion."
+    );
+  }
+
+  async function fetchRewardStatus() {
+    const response = await fetch(API + "/api/testnet-reward/status", {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+      headers: {
+        "Accept": "application/json",
+        "Cache-Control": "no-cache"
+      }
+    });
+
+    const data = await response.json();
+
+    if (!response.ok || !data.success) {
+      throw new Error(
+        data.message || "Unable to verify your Testnet reward status."
+      );
+    }
+
+    return data;
+  }
+
+  async function refreshRewardStatus() {
     statusText.textContent = "Checking your Testnet reward status...";
+    actionButton.disabled = true;
 
     try {
-      const response = await fetch(API + "/api/testnet-reward/status", {
-        method: "GET",
-        credentials: "include",
-        headers: { "Accept": "application/json" }
-      });
-
-      const data = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.message || "Unable to verify your Pi session.");
-      }
-
-      if (data.claimStatus === "completed") {
-        claimAllowed = true;
-        claimButton.hidden = true;
-        enterButton.disabled = false;
-        statusText.textContent =
-          "✅ Reward already claimed successfully." +
-          (data.blockchainTxid ? " Transaction: " + data.blockchainTxid : "");
-        return;
-      }
-
-      if (data.claimStatus === "unclaimed") {
-        if (Number(data.poolAvailable) < 0.5) {
-          statusText.textContent =
-            "The reward pool is temporarily exhausted. Please check again later.";
-          return;
-        }
-
-        claimButton.hidden = false;
-        claimButton.disabled = false;
-        statusText.textContent = "Your π0.5 Test-Pi reward is ready to claim.";
-        return;
-      }
-
-      claimButton.hidden = true;
-      statusText.textContent =
-        "Your claim is currently " + data.claimStatus +
-        ". A new claim cannot be submitted.";
+      const data = await fetchRewardStatus();
+      applyRewardStatus(data);
+      return data;
     } catch (error) {
-      statusText.textContent =
-        "Reward status could not be verified. Please sign in again or retry.";
+      showUnavailable(
+        "Reward status could not be verified. Please sign in again or retry."
+      );
       console.error("Reward status check failed:", error.message);
+      return null;
     }
   }
 
-  claimButton.addEventListener("click", function () {
-    message.textContent = "";
-    modal.style.display = "flex";
+  actionButton.addEventListener("click", async function () {
+    if (actionBusy || claimBusy) return;
+
+    actionBusy = true;
+    actionButton.disabled = true;
+    statusText.textContent =
+      "Verifying your reward status with the Testnet backend...";
+
+    try {
+      // Always obtain a fresh backend result before deciding what this
+      // single primary button is allowed to do.
+      const data = await fetchRewardStatus();
+      applyRewardStatus(data);
+
+      if (data.claimStatus === "completed") {
+        location.href = "index.html?skipLanding=1";
+        return;
+      }
+
+      if (
+        data.claimStatus === "unclaimed" &&
+        Number(data.poolAvailable) >= 0.5
+      ) {
+        message.textContent = "";
+        modal.style.display = "flex";
+      }
+    } catch (error) {
+      showUnavailable(
+        "Reward status could not be verified. Entry is blocked. Please retry."
+      );
+      console.error("Reward entry verification failed:", error.message);
+    } finally {
+      actionBusy = false;
+    }
   });
 
-  document.getElementById("closeRewardClaim").addEventListener("click", function () {
+  closeButton.addEventListener("click", function () {
     modal.style.display = "none";
   });
 
   submitButton.addEventListener("click", async function () {
+    if (claimBusy || actionBusy) return;
+
     const walletAddress = walletInput.value.trim();
 
     if (!/^G[A-Z2-7]{55}$/.test(walletAddress)) {
-      message.textContent = "Please enter a valid Pi blockchain wallet address.";
+      message.textContent =
+        "Please enter a valid Pi blockchain wallet address.";
       return;
     }
 
+    claimBusy = true;
     submitButton.disabled = true;
-    claimButton.disabled = true;
-    message.textContent = "Submitting your claim and processing payment...";
+    actionButton.disabled = true;
+    message.textContent =
+      "Submitting your claim and processing payment...";
 
     try {
       const response = await fetch(API + "/api/testnet-reward/claim", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
         body: JSON.stringify({ walletAddress })
       });
 
@@ -423,33 +483,24 @@ location.href = "index.html?skipLanding=1";
 
       if (data.claimStatus === "completed" && data.success) {
         message.textContent =
-          "✅ Reward payment verified. Transaction: " +
+          "✅ Reward payment confirmed. Transaction: " +
           (data.blockchainTxid || "Confirmed");
-        await checkRewardStatus();
-        return;
+      } else {
+        message.textContent = data.message ||
+          "Claim is not yet confirmed. Please check your status.";
       }
-
-      message.textContent = data.message ||
-        "Claim is not yet confirmed. Please check your status.";
-
-      await checkRewardStatus();
     } catch (error) {
       message.textContent =
         "The payment response could not be confirmed. Check your claim status before retrying.";
       console.error("Reward claim request failed:", error.message);
-      await checkRewardStatus();
     } finally {
+      claimBusy = false;
       submitButton.disabled = false;
+      await refreshRewardStatus();
     }
   });
 
-  enterButton.addEventListener("click", function () {
-    if (claimAllowed) {
-      location.href = "index.html?skipLanding=1";
-    }
-  });
-
-  checkRewardStatus();
+  refreshRewardStatus();
 })();
 </script>
 <!-- END TESTNET_REWARD_CLAIM_UI -->
