@@ -1525,6 +1525,17 @@ async function loadDisputes() {
 
   <hr style="margin:20px 0">
 
+  <h3>Outstanding Reward Claims</h3>
+  <p>Reconcile verifies an existing blockchain transaction. It does not submit another payment.</p>
+  <div id="rewardClaimsMessage" role="status" aria-live="polite"></div>
+  <div style="overflow-x:auto">
+    <table style="width:100%;border-collapse:collapse">
+      <thead><tr><th>Pioneer</th><th>Amount</th><th>Status</th><th>Transaction</th><th>Action</th></tr></thead>
+      <tbody id="rewardClaimsList"><tr><td colspan="5">Loading outstanding claims...</td></tr></tbody>
+    </table>
+  </div>
+  <hr style="margin:20px 0">
+
   <h3>Fund Reward Pool with Pi Wallet</h3>
 
   <p>
@@ -1558,6 +1569,77 @@ async function loadDisputes() {
   const amountInput = document.getElementById("rewardFundingAmount");
 
   let fundingInProgress = false;
+  const claimsList = document.getElementById("rewardClaimsList");
+  const claimsMessage = document.getElementById("rewardClaimsMessage");
+
+  function rewardHtmlEscape(value) {
+    return String(value ?? "").replace(/[&<>"']/g, c =>
+      ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]
+    );
+  }
+
+  async function loadRewardClaims() {
+    if (!claimsList) return;
+    try {
+      const response = await fetch(rewardAPI + "/admin/testnet-reward-pool/pending", {
+        method: "GET", credentials: "include"
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || "Could not load outstanding claims.");
+      }
+
+      const claims = Array.isArray(data.claims) ? data.claims : [];
+      if (!claims.length) {
+        claimsList.innerHTML = '<tr><td colspan="5">No outstanding claims.</td></tr>';
+        return;
+      }
+
+      claimsList.innerHTML = claims.map(claim => {
+        const canReconcile = claim.status === "reconciliation_required";
+        return `<tr>
+          <td>${rewardHtmlEscape(claim.pi_username || "Pioneer")}</td>
+          <td>π${rewardHtmlEscape(claim.amount)}</td>
+          <td>${rewardHtmlEscape(claim.status)}</td>
+          <td>${claim.blockchain_txid ? "Transaction reference recorded" : "No transaction reference"}</td>
+          <td>${canReconcile
+            ? `<button type="button" data-reconcile-claim="${rewardHtmlEscape(claim.id)}">Reconcile</button>`
+            : "—"}</td>
+        </tr>`;
+      }).join("");
+    } catch (error) {
+      claimsList.innerHTML = '<tr><td colspan="5">Unable to load outstanding claims.</td></tr>';
+      if (claimsMessage) claimsMessage.textContent = error.message;
+    }
+  }
+
+  claimsList.addEventListener("click", async event => {
+    const button = event.target.closest("[data-reconcile-claim]");
+    if (!button || button.disabled) return;
+
+    const claimId = button.getAttribute("data-reconcile-claim");
+    if (!claimId) return;
+
+    button.disabled = true;
+    button.textContent = "Checking...";
+    if (claimsMessage) claimsMessage.textContent =
+      "Checking the existing blockchain transaction. No new payment will be submitted.";
+
+    try {
+      const result = await rewardRequest(
+        "/admin/testnet-reward-pool/reconcile/" + encodeURIComponent(claimId), {}
+      );
+      if (claimsMessage) claimsMessage.textContent =
+        result.message || "Reconciliation completed.";
+      await loadRewardPool();
+      await loadRewardClaims();
+    } catch (error) {
+      if (claimsMessage) claimsMessage.textContent = error.message;
+      button.disabled = false;
+      button.textContent = "Reconcile";
+    }
+  });
+
 
   async function rewardRequest(path, body) {
     const response = await fetch(rewardAPI + path, {
@@ -1580,6 +1662,7 @@ async function loadDisputes() {
   }
 
   async function loadRewardPool() {
+    loadRewardClaims();
     stats.textContent = "Loading reward pool...";
 
     try {
