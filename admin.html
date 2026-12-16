@@ -725,6 +725,7 @@ document.getElementById("revenueBreakdown").innerHTML = `
 }
 
 let adminPiSdkInitialized = false;
+let adminPiAccessToken = null;
 
 async function bindAdminPiIdentity() {
   if (getNetwork() !== "testnet") {
@@ -741,10 +742,12 @@ async function bindAdminPiIdentity() {
       adminPiSdkInitialized = true;
     }
 
-    const auth = await Pi.authenticate(["username"], () => {});
+    const auth = await Pi.authenticate(["username", "payments"], () => {});
     if (!auth || !auth.accessToken) {
       throw new Error("Pi authentication returned no access token.");
     }
+
+    adminPiAccessToken = auth.accessToken;
 
     const response = await fetch(API + "/admin/pi-identity/verify", {
       method: "POST",
@@ -1522,7 +1525,12 @@ async function loadDisputes() {
 
   <hr style="margin:20px 0">
 
-  <h3>Record Pool Funding / Top-up</h3>
+  <h3>Fund Reward Pool with Pi Wallet</h3>
+
+  <p>
+    Make a real Test-Pi payment from your linked administrator Pi account.
+    Funding is added only after the Pi blockchain payment is verified.
+  </p>
 
   <label for="rewardFundingAmount">Amount (Test-Pi)</label>
   <input id="rewardFundingAmount" type="number"
@@ -1530,25 +1538,9 @@ async function loadDisputes() {
     placeholder="80"
     style="display:block;width:100%;padding:12px;margin:8px 0">
 
-  <label for="rewardFundingTxid">Funding transaction reference</label>
-  <input id="rewardFundingTxid" type="text" maxlength="200"
-    placeholder="Transaction ID or unique deposit reference"
-    style="display:block;width:100%;padding:12px;margin:8px 0">
-
-  <label for="rewardFundingReference">Admin note (optional)</label>
-  <input id="rewardFundingReference" type="text" maxlength="200"
-    placeholder="Initial pool funding / additional top-up"
-    style="display:block;width:100%;padding:12px;margin:8px 0">
-
-  <label style="display:block;margin:14px 0">
-    <input id="rewardFundingConfirmed" type="checkbox">
-    I have personally checked and confirmed that this deposit
-    was actually received in the Testnet app wallet.
-  </label>
-
   <button id="saveRewardFunding" type="button"
     style="padding:12px 18px;border:0;border-radius:7px;cursor:pointer">
-    Record Confirmed Funding
+    Fund Reward Pool with Pi Wallet
   </button>
 
   <p id="rewardFundingMessage" aria-live="polite"></p>
@@ -1558,101 +1550,240 @@ async function loadDisputes() {
 (function () {
   "use strict";
 
-  const API = "https://godomcoworld-backend-testnet.onrender.com";
+  const rewardAPI = "/api";
   const panel = document.getElementById("testnetRewardAdmin");
   const stats = document.getElementById("rewardAdminStats");
   const saveButton = document.getElementById("saveRewardFunding");
   const message = document.getElementById("rewardFundingMessage");
+  const amountInput = document.getElementById("rewardFundingAmount");
+
+  let fundingInProgress = false;
+
+  async function rewardRequest(path, body) {
+    const response = await fetch(rewardAPI + path, {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify(body)
+    });
+
+    const data = await response.json();
+
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || "Reward pool request failed");
+    }
+
+    return data;
+  }
 
   async function loadRewardPool() {
     stats.textContent = "Loading reward pool...";
 
     try {
-      const response = await fetch(API + "/admin/testnet-reward-pool", {
-        credentials: "include",
-        headers: { "Accept": "application/json" }
-      });
-
-      const data = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.message || "Admin authorization required");
-      }
-
-      stats.innerHTML = `
-        <p>Confirmed funding: <strong>π${Number(data.funded).toFixed(8)}</strong></p>
-        <p>Committed to claims: <strong>π${Number(data.committed).toFixed(8)}</strong></p>
-        <p>Available balance: <strong>π${Number(data.available).toFixed(8)}</strong></p>
-        <p>Total claims: <strong>${Number(data.claimCount)}</strong></p>
-        <p>Completed claims: <strong>${Number(data.completedCount)}</strong></p>
-        <p>Reconciliation required: <strong>${Number(data.reconciliationCount)}</strong></p>
-      `;
-    } catch (error) {
-      stats.textContent = "Unable to load pool: " + error.message;
-    }
-  }
-
-  saveButton.addEventListener("click", async function () {
-    const amount = Number(
-      document.getElementById("rewardFundingAmount").value
-    );
-    const fundingTxid =
-      document.getElementById("rewardFundingTxid").value.trim();
-    const adminReference =
-      document.getElementById("rewardFundingReference").value.trim();
-    const depositConfirmed =
-      document.getElementById("rewardFundingConfirmed").checked;
-
-    if (!Number.isFinite(amount) || amount <= 0 ||
-        !fundingTxid || !depositConfirmed) {
-      message.textContent =
-        "Enter the amount and transaction reference, then confirm receipt.";
-      return;
-    }
-
-    saveButton.disabled = true;
-    message.textContent = "Recording funding...";
-
-    try {
       const response = await fetch(
-        API + "/admin/testnet-reward-pool/funding",
+        rewardAPI + "/admin/testnet-reward-pool",
         {
-          method: "POST",
           credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            amount,
-            fundingTxid,
-            adminReference,
-            depositConfirmed
-          })
+          headers: { "Accept": "application/json" }
         }
       );
 
       const data = await response.json();
 
       if (!response.ok || !data.success) {
-        throw new Error(data.message || "Funding record failed");
+        throw new Error(data.message || "Administrator authentication required");
       }
 
-      message.textContent =
-        "Funding recorded successfully: π" +
-        Number(data.funding.amount).toFixed(8);
-
-      document.getElementById("rewardFundingAmount").value = "";
-      document.getElementById("rewardFundingTxid").value = "";
-      document.getElementById("rewardFundingReference").value = "";
-      document.getElementById("rewardFundingConfirmed").checked = false;
-
-      await loadRewardPool();
+      stats.innerHTML = `
+        <p>Confirmed funding:
+          <strong>π${Number(data.funded).toFixed(8)}</strong>
+        </p>
+        <p>Committed to claims:
+          <strong>π${Number(data.committed).toFixed(8)}</strong>
+        </p>
+        <p>Available balance:
+          <strong>π${Number(data.available).toFixed(8)}</strong>
+        </p>
+        <p>Total claims:
+          <strong>${Number(data.claimCount)}</strong>
+        </p>
+        <p>Completed claims:
+          <strong>${Number(data.completedCount)}</strong>
+        </p>
+        <p>Reconciliation required:
+          <strong>${Number(data.reconciliationCount)}</strong>
+        </p>
+      `;
     } catch (error) {
-      message.textContent = error.message;
-    } finally {
+      stats.textContent = "Unable to load pool: " + error.message;
+    }
+  }
+
+  async function authenticateRewardAdmin() {
+    if (getNetwork() !== "testnet") {
+      throw new Error("Switch to Testnet before funding the reward pool.");
+    }
+
+    if (!window.Pi) {
+      throw new Error("Pi SDK is unavailable. Reload the page and try again.");
+    }
+
+    if (!adminPiSdkInitialized) {
+      Pi.init({ version: "2.0", sandbox: true });
+      adminPiSdkInitialized = true;
+    }
+
+    const auth = await Pi.authenticate(
+      ["username", "payments"],
+      () => {}
+    );
+
+    if (!auth || !auth.accessToken) {
+      throw new Error("Pi authentication returned no access token.");
+    }
+
+    adminPiAccessToken = auth.accessToken;
+    return auth;
+  }
+
+  async function startRewardFunding() {
+    if (fundingInProgress) return;
+
+    const amount = Number(amountInput.value);
+
+    if (
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      amount > 1000000 ||
+      Math.round(amount * 100000000) !== amount * 100000000
+    ) {
+      message.textContent = "Enter a valid Test-Pi funding amount.";
+      return;
+    }
+
+    fundingInProgress = true;
+    saveButton.disabled = true;
+
+    try {
+      message.textContent = "Connecting to your Testnet Pi Wallet...";
+
+      const auth = await authenticateRewardAdmin();
+
+      message.textContent = "Creating secure funding request...";
+
+      const intent = await rewardRequest(
+        "/admin/testnet-reward-pool/funding-intents",
+        {
+          amount,
+          accessToken: auth.accessToken
+        }
+      );
+
+      message.textContent =
+        "Funding request created. Open your Pi Wallet and approve the payment.";
+
+      Pi.createPayment(
+        {
+          amount: intent.amount,
+          memo: "Godomcoworld Testnet Reward Pool Funding",
+          metadata: {
+            purpose: "testnet_reward_pool_funding",
+            fundingIntentId: intent.intentId,
+            network: "testnet"
+          }
+        },
+        {
+          onReadyForServerApproval: async function (paymentId) {
+            try {
+              message.textContent = "Verifying and approving your Pi payment...";
+
+              await rewardRequest(
+                "/admin/testnet-reward-pool/funding-approve",
+                {
+                  intentId: intent.intentId,
+                  paymentId,
+                  accessToken: auth.accessToken
+                }
+              );
+
+              message.textContent =
+                "Payment approved. Waiting for Pi Wallet transaction completion.";
+
+            } catch (error) {
+              message.textContent =
+                "Payment approval failed: " + error.message;
+              fundingInProgress = false;
+              saveButton.disabled = false;
+              throw error;
+            }
+          },
+
+          onReadyForServerCompletion: async function (paymentId, txid) {
+            try {
+              message.textContent =
+                "Verifying the blockchain transaction with Pi...";
+
+              const result = await rewardRequest(
+                "/admin/testnet-reward-pool/funding-complete",
+                {
+                  intentId: intent.intentId,
+                  paymentId,
+                  txid,
+                  accessToken: auth.accessToken
+                }
+              );
+
+              message.textContent =
+                "Funding successfully verified: π" +
+                Number(result.amount).toFixed(8) +
+                ". Transaction: " + result.txid;
+
+              amountInput.value = "";
+              await loadRewardPool();
+
+            } catch (error) {
+              message.textContent =
+                "Funding verification needs attention: " + error.message;
+              throw error;
+
+            } finally {
+              fundingInProgress = false;
+              saveButton.disabled = false;
+            }
+          },
+
+          onCancel: function () {
+            message.textContent =
+              "Pi Wallet payment was cancelled. No funding was recorded.";
+
+            fundingInProgress = false;
+            saveButton.disabled = false;
+          },
+
+          onError: function (error) {
+            message.textContent =
+              "Pi Wallet payment error: " +
+              (error?.message || "Payment could not be completed.");
+
+            fundingInProgress = false;
+            saveButton.disabled = false;
+          }
+        }
+      );
+
+    } catch (error) {
+      message.textContent = error.message || "Unable to start Pi Wallet funding.";
+      fundingInProgress = false;
       saveButton.disabled = false;
     }
-  });
+  }
 
-  // Only reveal the panel after the existing admin dashboard is visible.
+  saveButton.addEventListener("click", startRewardFunding);
+
+  // Reveal the panel only after the existing admin dashboard is visible.
   function checkAdminVisibility() {
     const dashboard = document.getElementById("dashboard");
 
