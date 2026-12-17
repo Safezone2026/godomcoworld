@@ -270,13 +270,6 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
   width: 100%;
   max-width: 430px;
 }
-#rewardWalletAddress {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 13px;
-  margin: 12px 0;
-  border-radius: 7px;
-}
 #rewardClaimMessage {
   overflow-wrap: anywhere;
   font-size: 14px;
@@ -299,11 +292,7 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
     <h3 id="rewardClaimModalTitle">Testnet Pioneer Reward Claim</h3>
     <p><strong>Required task for this reward:</strong></p>
     <p id="rewardClaimTask" aria-live="polite"></p>
-    <p>Enter your Pi blockchain wallet address to submit your eligible claim.</p>
-    <label for="rewardWalletAddress">Pi blockchain wallet address</label>
-    <input id="rewardWalletAddress" type="text"
-           placeholder="Enter your Pi wallet address"
-           autocomplete="off" spellcheck="false">
+    <p>Your reward will be sent automatically to the Pi wallet linked to your authenticated account.</p>
     <p id="rewardClaimMessage" aria-live="polite"></p>
     <button type="button" id="submitRewardClaim">Submit Reward Claim</button>
     <button type="button" id="closeRewardClaim">Cancel</button>
@@ -318,7 +307,6 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
   const statusText = document.getElementById("rewardClaimStatus");
   const stagesList = document.getElementById("rewardStagesList");
   const modal = document.getElementById("rewardClaimModal");
-  const walletInput = document.getElementById("rewardWalletAddress");
   const submitButton = document.getElementById("submitRewardClaim");
   const closeButton = document.getElementById("closeRewardClaim");
   const message = document.getElementById("rewardClaimMessage");
@@ -399,7 +387,13 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
         "Complete Stage 1 to unlock the Enter Godomcoworld button.";
     }
 
-    stagesList.innerHTML = data.stages.map(function (stage) {
+    const visibleStages = [];
+    for (const stage of data.stages) {
+      visibleStages.push(stage);
+      if (stage.claimStatus !== "completed") break;
+    }
+
+    stagesList.innerHTML = visibleStages.map(function (stage) {
       const number = Number(stage.stage);
       const claimed = stage.claimStatus === "completed";
       const pending = ["processing", "payment_created",
@@ -452,7 +446,6 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
       taskText.textContent = descriptions[selectedStage] ||
         "Complete the required activity for this reward stage.";
       message.textContent = "";
-      walletInput.value = "";
       modal.style.display = "flex";
       return;
     }
@@ -471,12 +464,6 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
   submitButton.addEventListener("click", async function () {
     if (claimBusy || !selectedStage) return;
 
-    const walletAddress = walletInput.value.trim();
-    if (!/^G[A-Z2-7]{55}$/.test(walletAddress)) {
-      message.textContent = "Enter a valid Pi blockchain wallet address.";
-      return;
-    }
-
     claimBusy = true;
     submitButton.disabled = true;
     message.textContent = "Submitting your reward claim...";
@@ -490,8 +477,7 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
           "Accept": "application/json"
         },
         body: JSON.stringify({
-          stage: selectedStage,
-          walletAddress: walletAddress
+          stage: selectedStage
         })
       });
 
