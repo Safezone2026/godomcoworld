@@ -431,6 +431,7 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
       }
 
       renderStages(data);
+        return data;
     } catch (error) {
       statusText.textContent = error.message ||
         "Unable to check reward eligibility. Please refresh the page.";
@@ -439,14 +440,69 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
     }
   }
 
-  document.getElementById("rewardClaimPanel").addEventListener("click", function (event) {
+
+    const rewardClaimWatchers = new Set();
+
+    async function watchRewardClaim(stageNumber) {
+      if (rewardClaimWatchers.has(stageNumber)) return;
+      rewardClaimWatchers.add(stageNumber);
+
+      const successMessage =
+        "Congratulations! Your π0.5 Test-Pi reward has been successfully sent to your Pi Network wallet.";
+
+      submitButton.disabled = true;
+
+      try {
+        while (true) {
+          await new Promise(resolve => setTimeout(resolve, 2000));
+
+          let data;
+          try {
+            data = await refreshRewardStatus();
+          } catch (_) {
+            continue;
+          }
+
+          if (!data || !Array.isArray(data.stages)) continue;
+
+          const stage = data.stages.find(item =>
+            Number(item.stage) === Number(stageNumber)
+          );
+
+          if (!stage) continue;
+
+          if (stage.claimStatus === "completed") {
+            statusText.textContent = successMessage;
+            if (Number(selectedStage) === Number(stageNumber)) {
+              message.textContent = successMessage;
+              submitButton.disabled = true;
+            }
+            return;
+          }
+
+          if (stage.claimStatus === "failed") {
+            if (Number(selectedStage) === Number(stageNumber)) {
+              message.textContent =
+                "The reward claim failed. Please check its status before trying again.";
+              submitButton.disabled = true;
+            }
+            return;
+          }
+        }
+      } finally {
+        rewardClaimWatchers.delete(stageNumber);
+      }
+    }
+
+document.getElementById("rewardClaimPanel").addEventListener("click", function (event) {
     const claimButton = event.target.closest("[data-claim-stage]");
     if (claimButton) {
       selectedStage = Number(claimButton.getAttribute("data-claim-stage"));
       taskText.textContent = descriptions[selectedStage] ||
         "Complete the required activity for this reward stage.";
       message.textContent = "";
-      modal.style.display = "flex";
+      submitButton.disabled = rewardClaimWatchers.has(selectedStage);
+        modal.style.display = "flex";
       return;
     }
 
@@ -487,32 +543,36 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
         throw new Error(data.error || "Reward claim could not be submitted.");
       }
 
-      if (data.success) {
-        message.textContent = "Reward claimed successfully.";
-      } else if (response.status === 202) {
+      const stageToWatch = selectedStage;
+
         message.textContent =
-          "Your claim is being processed or verified. Please do not submit another claim.";
-      } else {
-        message.textContent = "Your reward claim has been accepted.";
-      }
+          "Your reward payment is being processed or verified. Automatic checks are running. Please do not submit another claim.";
 
-      await refreshRewardStatus();
+        const latestStatus = await refreshRewardStatus();
+        const latestStage = latestStatus && Array.isArray(latestStatus.stages)
+          ? latestStatus.stages.find(item =>
+              Number(item.stage) === Number(stageToWatch)
+            )
+          : null;
 
-      if (data.success || response.status === 202) {
-        modal.style.display = "none";
-        selectedStage = null;
-      }
-    } catch (error) {
+        if (latestStage && latestStage.claimStatus === "completed") {
+          message.textContent =
+            "Congratulations! Your π0.5 Test-Pi reward has been successfully sent to your Pi Network wallet.";
+          submitButton.disabled = true;
+        } else {
+          watchRewardClaim(stageToWatch);
+        }
+        } catch (error) {
       message.textContent = error.message ||
         "The claim response could not be confirmed. Check your reward status before trying again.";
     } finally {
       claimBusy = false;
-      submitButton.disabled = false;
+      submitButton.disabled = rewardClaimWatchers.has(selectedStage);
     }
   });
 
   refreshRewardStatus();
-  window.setInterval(refreshRewardStatus, 30000);
+  window.setInterval(refreshRewardStatus, 3000);
 })();
 </script>
 
