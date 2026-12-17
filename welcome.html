@@ -277,196 +277,156 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
 </style>
 
 <section id="rewardClaimPanel">
-  <h2>🎁 Testnet Pioneer Reward</h2>
-  <p>Claim your one-time π0.5 Test-Pi reward.</p>
-  <p id="rewardClaimStatus">Checking your claim status...</p>
-  <button id="rewardActionButton" type="button" disabled>
-    Checking reward status...
-  </button>
-</section>
-
-<div id="rewardClaimModal">
-  <div class="reward-dialog">
-    <h3>Claim your π0.5 Test-Pi</h3>
-    <p>Enter your Pi blockchain wallet address.</p>
-    <input
-      id="rewardWalletAddress"
-      type="text"
-      maxlength="56"
-      autocomplete="off"
-      placeholder="G... wallet address"
-    >
-    <p style="font-size:12px">
-      Your reward is paid to your authenticated Pi account.
-      This address is recorded with your claim; it does not
-      override the Pi UID used by the A2U payment system.
-    </p>
-    <button id="submitRewardClaim" type="button">
-      Claim Reward
-    </button>
-    <button id="closeRewardClaim" type="button">
-      Cancel
-    </button>
-    <p id="rewardClaimMessage" aria-live="polite"></p>
-  </div>
-</div>
-
-<script>
+  <h2>🎁 Testnet Pioneer Rewards</h2>
+  <p>Complete six activities to unlock up to six rewards of π0.5 Test-Pi each.</p>
+  <p id="rewardClaimStatus" aria-live="polite">Checking your reward eligibility...</p>
+  <div id="rewardStagesList"></div>
+</section><script>
 (function () {
   "use strict";
 
   const API = "https://godomcoworld-backend-testnet.onrender.com";
   const statusText = document.getElementById("rewardClaimStatus");
-  const actionButton = document.getElementById("rewardActionButton");
+  const stagesList = document.getElementById("rewardStagesList");
   const modal = document.getElementById("rewardClaimModal");
   const walletInput = document.getElementById("rewardWalletAddress");
   const submitButton = document.getElementById("submitRewardClaim");
   const closeButton = document.getElementById("closeRewardClaim");
   const message = document.getElementById("rewardClaimMessage");
 
-  let currentClaimStatus = "unknown";
-  let actionBusy = false;
+  const descriptions = {
+    1: "Complete Pi authentication and access Godomcoworld.",
+    2: "Complete a product checkout using the Pi Network wallet.",
+    3: "Complete a course subscription using the Pi Network wallet.",
+    4: "Complete a financial services task using the Pi Network wallet.",
+    5: "Register as a seller and upload at least one product.",
+    6: "Complete logistics partner registration."
+  };
+
+  let selectedStage = null;
   let claimBusy = false;
+  let refreshBusy = false;
 
-  function showUnavailable(text) {
-    currentClaimStatus = "unavailable";
-    actionButton.disabled = true;
-    actionButton.textContent = "Entry unavailable";
-    statusText.textContent = text;
-  }
-
-  function applyRewardStatus(data) {
-    currentClaimStatus = data.claimStatus;
-
-    if (data.claimStatus === "completed") {
-      actionButton.disabled = false;
-      actionButton.textContent = "🚀 Enter Godomcoworld";
-      statusText.textContent =
-        "✅ Your Testnet Pioneer reward has been claimed successfully." +
-        (data.blockchainTxid
-          ? " Transaction: " + data.blockchainTxid
-          : "");
-      modal.style.display = "none";
-      return;
-    }
-
-    if (data.claimStatus === "unclaimed") {
-      if (Number(data.poolAvailable) < 0.5) {
-        showUnavailable(
-          "The reward pool is temporarily exhausted. Please check again later."
-        );
-        return;
-      }
-
-      actionButton.disabled = false;
-      actionButton.textContent = "Claim your π0.5 Test-Pi";
-      statusText.textContent =
-        "Your π0.5 Test-Pi reward is ready to claim.";
-      return;
-    }
-
-    showUnavailable(
-      "Your claim is currently " +
-      String(data.claimStatus || "unconfirmed") +
-      ". Entry is unavailable until the backend confirms completion."
-    );
-  }
-
-  async function fetchRewardStatus() {
-    const response = await fetch(API + "/api/testnet-reward/status", {
-      method: "GET",
-      credentials: "include",
-      cache: "no-store",
-      headers: {
-        "Accept": "application/json",
-        "Cache-Control": "no-cache"
-      }
+  function escapeText(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (c) {
+      return {
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      }[c];
     });
+  }
 
-    const data = await response.json();
+  function statusLabel(stage) {
+    if (stage.claimStatus === "completed") return "Reward claimed";
+    if (stage.claimStatus === "reconciliation_required" ||
+        stage.claimStatus === "transaction_submitted" ||
+        stage.claimStatus === "payment_created" ||
+        stage.claimStatus === "processing") return "Payment verification in progress";
+    if (stage.claimStatus === "failed") return "Previous claim failed — contact support";
+    if (stage.eligible) return "Eligible to claim";
+    return "Activity not completed yet";
+  }
 
-    if (!response.ok || !data.success) {
-      throw new Error(
-        data.message || "Unable to verify your Testnet reward status."
-      );
+  function renderStages(data) {
+    if (!Array.isArray(data.stages) || data.stages.length !== 6) {
+      throw new Error("The six-stage reward status response is incomplete.");
     }
 
-    return data;
+    const completed = data.stages.filter(function (stage) {
+      return stage.claimStatus === "completed";
+    }).length;
+
+    statusText.textContent =
+      "Completed rewards: " + completed + " of 6. Each reward is π0.5 Test-Pi.";
+
+    stagesList.innerHTML = data.stages.map(function (stage) {
+      const number = Number(stage.stage);
+      const claimed = stage.claimStatus === "completed";
+      const pending = ["processing", "payment_created",
+        "transaction_submitted", "reconciliation_required"].includes(stage.claimStatus);
+      let button = "";
+
+      if (number === 1 && claimed) {
+        button = '<button type="button" data-enter-godomcoworld>Enter Godomcoworld</button>';
+      } else if (!claimed && !pending && stage.eligible) {
+        button = '<button type="button" data-claim-stage="' + number +
+          '">Claim π0.5 Test-Pi</button>';
+      }
+
+      const txid = stage.blockchainTxid
+        ? '<p>Blockchain transaction: ' + escapeText(stage.blockchainTxid) + '</p>'
+        : "";
+
+      return '<article class="reward-stage-card" style="border:1px solid #888;border-radius:9px;padding:12px;margin:12px 0">' +
+        '<h3>Claim ' + number + '</h3>' +
+        '<p>' + escapeText(descriptions[number] || "") + '</p>' +
+        '<p><strong>' + escapeText(statusLabel(stage)) + '</strong></p>' +
+        txid + button +
+        '</article>';
+    }).join("");
   }
 
   async function refreshRewardStatus() {
-    statusText.textContent = "Checking your Testnet reward status...";
-    actionButton.disabled = true;
+    if (refreshBusy) return;
+    refreshBusy = true;
 
     try {
-      const data = await fetchRewardStatus();
-      applyRewardStatus(data);
-      return data;
+      const response = await fetch(API + "/api/testnet-reward/status", {
+        method: "GET",
+        credentials: "include",
+        headers: { "Accept": "application/json" }
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "Unable to load reward status.");
+      }
+
+      renderStages(data);
     } catch (error) {
-      showUnavailable(
-        "Reward status could not be verified. Please sign in again or retry."
-      );
-      console.error("Reward status check failed:", error.message);
-      return null;
+      statusText.textContent = error.message ||
+        "Unable to check reward eligibility. Please refresh the page.";
+    } finally {
+      refreshBusy = false;
     }
   }
 
-  actionButton.addEventListener("click", async function () {
-    if (actionBusy || claimBusy) return;
+  stagesList.addEventListener("click", function (event) {
+    const claimButton = event.target.closest("[data-claim-stage]");
+    if (claimButton) {
+      selectedStage = Number(claimButton.getAttribute("data-claim-stage"));
+      message.textContent = "";
+      walletInput.value = "";
+      modal.style.display = "flex";
+      return;
+    }
 
-    actionBusy = true;
-    actionButton.disabled = true;
-    statusText.textContent =
-      "Verifying your reward status with the Testnet backend...";
-
-    try {
-      // Always obtain a fresh backend result before deciding what this
-      // single primary button is allowed to do.
-      const data = await fetchRewardStatus();
-      applyRewardStatus(data);
-
-      if (data.claimStatus === "completed") {
-        location.href = "index.html?skipLanding=1";
-        return;
-      }
-
-      if (
-        data.claimStatus === "unclaimed" &&
-        Number(data.poolAvailable) >= 0.5
-      ) {
-        message.textContent = "";
-        modal.style.display = "flex";
-      }
-    } catch (error) {
-      showUnavailable(
-        "Reward status could not be verified. Entry is blocked. Please retry."
-      );
-      console.error("Reward entry verification failed:", error.message);
-    } finally {
-      actionBusy = false;
+    if (event.target.closest("[data-enter-godomcoworld]")) {
+      window.location.href = "index.html?skipLanding=1";
     }
   });
 
   closeButton.addEventListener("click", function () {
+    if (claimBusy) return;
     modal.style.display = "none";
+    selectedStage = null;
   });
 
   submitButton.addEventListener("click", async function () {
-    if (claimBusy || actionBusy) return;
+    if (claimBusy || !selectedStage) return;
 
     const walletAddress = walletInput.value.trim();
-
     if (!/^G[A-Z2-7]{55}$/.test(walletAddress)) {
-      message.textContent =
-        "Please enter a valid Pi blockchain wallet address.";
+      message.textContent = "Enter a valid Pi blockchain wallet address.";
       return;
     }
 
     claimBusy = true;
     submitButton.disabled = true;
-    actionButton.disabled = true;
-    message.textContent =
-      "Submitting your claim and processing payment...";
+    message.textContent = "Submitting your reward claim...";
 
     try {
       const response = await fetch(API + "/api/testnet-reward/claim", {
@@ -476,34 +436,42 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
           "Content-Type": "application/json",
           "Accept": "application/json"
         },
-        body: JSON.stringify({ walletAddress })
+        body: JSON.stringify({
+          stage: selectedStage,
+          walletAddress: walletAddress
+        })
       });
 
       const data = await response.json();
 
-      if (data.claimStatus === "completed" && data.success) {
-        message.textContent =
-          "✅ Reward payment confirmed. Transaction: " +
-          (data.blockchainTxid || "Confirmed");
-      } else {
-        message.textContent = data.message ||
-          "Claim is not yet confirmed. Please check your status.";
+      if (!response.ok && response.status !== 202) {
+        throw new Error(data.error || "Reward claim could not be submitted.");
+      }
+
+      message.textContent = data.message ||
+        (data.success
+          ? "Your reward claim has been processed."
+          : "Your claim is being processed or verified. Do not submit another claim.");
+
+      await refreshRewardStatus();
+
+      if (data.success || response.status === 202) {
+        modal.style.display = "none";
+        selectedStage = null;
       }
     } catch (error) {
-      message.textContent =
-        "The payment response could not be confirmed. Check your claim status before retrying.";
-      console.error("Reward claim request failed:", error.message);
+      message.textContent = error.message ||
+        "The claim response could not be confirmed. Check your reward status before trying again.";
     } finally {
       claimBusy = false;
       submitButton.disabled = false;
-      await refreshRewardStatus();
     }
   });
 
   refreshRewardStatus();
+  window.setInterval(refreshRewardStatus, 30000);
 })();
 </script>
-<!-- END TESTNET_REWARD_CLAIM_UI -->
 
 </body>
 
