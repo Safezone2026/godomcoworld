@@ -356,15 +356,11 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
           '">Claim π0.5 Test-Pi</button>';
       }
 
-      const txid = stage.blockchainTxid
-        ? '<p>Blockchain transaction: ' + escapeText(stage.blockchainTxid) + '</p>'
-        : "";
-
       return '<article class="reward-stage-card" style="border:1px solid #888;border-radius:9px;padding:12px;margin:12px 0">' +
         '<h3>Claim ' + number + '</h3>' +
         '<p>' + escapeText(descriptions[number] || "") + '</p>' +
         '<p><strong>' + escapeText(statusLabel(stage)) + '</strong></p>' +
-        txid + button +
+        button +
         '</article>';
     }).join("");
   }
@@ -448,10 +444,14 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
         throw new Error(data.error || "Reward claim could not be submitted.");
       }
 
-      message.textContent = data.message ||
-        (data.success
-          ? "Your reward claim has been processed."
-          : "Your claim is being processed or verified. Do not submit another claim.");
+      if (data.success) {
+        message.textContent = "Reward claimed successfully.";
+      } else if (response.status === 202) {
+        message.textContent =
+          "Your claim is being processed or verified. Please do not submit another claim.";
+      } else {
+        message.textContent = "Your reward claim has been accepted.";
+      }
 
       await refreshRewardStatus();
 
