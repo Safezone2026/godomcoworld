@@ -281,7 +281,27 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
   <p>Complete six activities to unlock up to six rewards of π0.5 Test-Pi each.</p>
   <p id="rewardClaimStatus" aria-live="polite">Checking your reward eligibility...</p>
   <div id="rewardStagesList"></div>
-</section><script>
+
+</section>
+
+<div id="rewardClaimModal" role="dialog" aria-modal="true"
+     aria-labelledby="rewardClaimModalTitle">
+  <div class="reward-dialog">
+    <h3 id="rewardClaimModalTitle">Testnet Pioneer Reward Claim</h3>
+    <p><strong>Required task for this reward:</strong></p>
+    <p id="rewardClaimTask" aria-live="polite"></p>
+    <p>Enter your Pi blockchain wallet address to submit your eligible claim.</p>
+    <label for="rewardWalletAddress">Pi blockchain wallet address</label>
+    <input id="rewardWalletAddress" type="text"
+           placeholder="Enter your Pi wallet address"
+           autocomplete="off" spellcheck="false">
+    <p id="rewardClaimMessage" aria-live="polite"></p>
+    <button type="button" id="submitRewardClaim">Submit Reward Claim</button>
+    <button type="button" id="closeRewardClaim">Cancel</button>
+  </div>
+</div>
+
+<script>
 (function () {
   "use strict";
 
@@ -294,6 +314,7 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
   const closeButton = document.getElementById("closeRewardClaim");
   const message = document.getElementById("rewardClaimMessage");
 
+  const taskText = document.getElementById("rewardClaimTask");
   const descriptions = {
     1: "Complete Pi authentication and access Godomcoworld.",
     2: "Complete a product checkout using the Pi Network wallet.",
@@ -394,6 +415,8 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
     const claimButton = event.target.closest("[data-claim-stage]");
     if (claimButton) {
       selectedStage = Number(claimButton.getAttribute("data-claim-stage"));
+      taskText.textContent = descriptions[selectedStage] ||
+        "Complete the required activity for this reward stage.";
       message.textContent = "";
       walletInput.value = "";
       modal.style.display = "flex";
