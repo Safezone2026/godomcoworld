@@ -1530,8 +1530,8 @@ async function loadDisputes() {
   <div id="rewardClaimsMessage" role="status" aria-live="polite"></div>
   <div style="overflow-x:auto">
     <table style="width:100%;border-collapse:collapse">
-      <thead><tr><th>Pioneer</th><th>Amount</th><th>Status</th><th>Transaction</th><th>Action</th></tr></thead>
-      <tbody id="rewardClaimsList"><tr><td colspan="5">Loading outstanding claims...</td></tr></tbody>
+      <thead><tr><th>Pioneer</th><th>Stage</th><th>Amount</th><th>Status</th><th>Pi Payment ID</th><th>Transaction</th><th>Action</th></tr></thead>
+      <tbody id="rewardClaimsList"><tr><td colspan="7">Loading reward claims...</td></tr></tbody>
     </table>
   </div>
   <hr style="margin:20px 0">
@@ -1591,24 +1591,26 @@ async function loadDisputes() {
 
       const claims = Array.isArray(data.claims) ? data.claims : [];
       if (!claims.length) {
-        claimsList.innerHTML = '<tr><td colspan="5">No outstanding claims.</td></tr>';
+        claimsList.innerHTML = '<tr><td colspan="7">No reward claims recorded.</td></tr>';
         return;
       }
 
       claimsList.innerHTML = claims.map(claim => {
         const canReconcile = claim.status === "reconciliation_required";
         return `<tr>
-          <td>${rewardHtmlEscape(claim.pi_username || "Pioneer")}</td>
+          <td>${rewardHtmlEscape(claim.pi_username || claim.pi_uid || "Pioneer")}</td>
+            <td>${rewardHtmlEscape(claim.claim_stage ?? "—")}</td>
           <td>π${rewardHtmlEscape(claim.amount)}</td>
           <td>${rewardHtmlEscape(claim.status)}</td>
-          <td>${claim.blockchain_txid ? "Transaction reference recorded" : "No transaction reference"}</td>
+          <td>${rewardHtmlEscape(claim.pi_payment_id || "—")}</td>
+            <td>${rewardHtmlEscape(claim.blockchain_txid || "—")}</td>
           <td>${canReconcile
             ? `<button type="button" data-reconcile-claim="${rewardHtmlEscape(claim.id)}">Reconcile</button>`
             : "—"}</td>
         </tr>`;
       }).join("");
     } catch (error) {
-      claimsList.innerHTML = '<tr><td colspan="5">Unable to load outstanding claims.</td></tr>';
+      claimsList.innerHTML = '<tr><td colspan="7">Unable to load reward claims.</td></tr>';
       if (claimsMessage) claimsMessage.textContent = error.message;
     }
   }
