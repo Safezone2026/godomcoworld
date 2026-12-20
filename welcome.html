@@ -344,7 +344,7 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
         stage.claimStatus === "payment_created" ||
         stage.claimStatus === "processing") return "Payment verification in progress";
     if (stage.claimStatus === "failed") return "Previous claim failed — contact support";
-    if (stage.eligible) return "Eligible to claim";
+    if (stage.eligible) return Number(stage.stage) === 1 ? "" : "Eligible to claim";
     return "Activity not completed yet";
   }
 
@@ -408,7 +408,7 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
       return '<article class="reward-stage-card" style="border:1px solid #888;border-radius:9px;padding:12px;margin:12px 0">' +
         '<h3>Claim ' + number + '</h3>' +
         '<p>' + escapeText(descriptions[number] || "") + '</p>' +
-        '<p><strong>' + escapeText(statusLabel(stage)) + '</strong></p>' +
+        (statusLabel(stage) ? '<p><strong>' + escapeText(statusLabel(stage)) + '</strong></p>' : '') +
         button +
         '</article>';
     }).join("");
