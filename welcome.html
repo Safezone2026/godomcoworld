@@ -443,7 +443,18 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
 
     const rewardClaimWatchers = new Set();
 
-    async function watchRewardClaim(stageNumber) {
+    async function finishStageOneSuccess(stageNumber) {
+  if (Number(stageNumber) !== 1 || Number(selectedStage) !== 1) return;
+
+  await new Promise(resolve => setTimeout(resolve, 1200));
+
+  if (Number(selectedStage) === 1) {
+    modal.style.display = "none";
+    selectedStage = null;
+  }
+}
+
+async function watchRewardClaim(stageNumber) {
       if (rewardClaimWatchers.has(stageNumber)) return;
       rewardClaimWatchers.add(stageNumber);
 
@@ -477,6 +488,7 @@ welcomeNetwork.toLowerCase() === "testnet" ? "Testnet" : "Mainnet";
               message.textContent = successMessage;
               submitButton.disabled = true;
             }
+            await finishStageOneSuccess(stageNumber);
             return;
           }
 
@@ -559,6 +571,7 @@ document.getElementById("rewardClaimPanel").addEventListener("click", function (
           message.textContent =
             "Congratulations! Your π0.5 Test-Pi reward has been successfully sent to your Pi Network wallet.";
           submitButton.disabled = true;
+          await finishStageOneSuccess(stageToWatch);
         } else {
           watchRewardClaim(stageToWatch);
         }
