@@ -311,11 +311,13 @@ AI Powered Marketplace • Financial Services • Technology Learning Platform
 
 </p>
 
-<a href="javascript:void(0)"
-   class="hero-btn"
-   onclick="loginPi()">
+<button type="button"
+        class="hero-btn"
+        id="piSignInButton"
+        onclick="loginPi()">
 🔵 Sign in with Pi
-</a>
+</button>
+<p id="piLoginStatus" role="status" aria-live="polite"></p>
 
 
 
@@ -804,6 +806,11 @@ async function ensurePiSdkInitialized() {
     }
 }
 
+// Initialise Pi SDK in the background so it is ready when the user taps.
+ensurePiSdkInitialized().catch(error => {
+    console.warn("Pi SDK initialisation will be retried on sign-in:", error?.message || "Unavailable");
+});
+
 // Allow login.html to enter the same Pi authentication flow.
 if (new URLSearchParams(window.location.search).get("startPiLogin") === "1") {
     if (document.readyState === "complete") {
@@ -813,29 +820,59 @@ if (new URLSearchParams(window.location.search).get("startPiLogin") === "1") {
     }
 }
 
-async function loginPi(){
+let piLoginInProgress = false;
 
-    try{
+function setPiLoginState(loading, message) {
+    const button = document.getElementById("piSignInButton");
+    const status = document.getElementById("piLoginStatus");
 
-        await ensurePiSdkInitialized();
+    if (button) {
+        button.disabled = loading;
+        button.textContent = loading ? "Connecting to Pi..." : "🔵 Sign in with Pi";
+    }
 
-        const scopes = ["username", "payments", "wallet_address"];
-        const auth = await Pi.authenticate(scopes);
+    if (status) status.textContent = message || "";
+}
 
-        console.log("[PI SDK AUTH RESULT]", {
-            userFields: Object.keys(auth?.user || {}),
-            hasUid: Boolean(auth?.user?.uid),
-            hasUsername: Boolean(auth?.user?.username),
-            hasWalletAddress: typeof auth?.user?.wallet_address === "string"
-                && auth.user.wallet_address.trim().length > 0
+async function fetchPiBackend(path, options, timeoutMs = 25000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+        return await fetch(API + path, {
+            ...options,
+            signal: controller.signal
         });
+    } finally {
+        clearTimeout(timer);
+    }
+}
 
-        if (!auth || !auth.user?.uid || !auth.user?.username) {
-            alert("Pi sign-in did not return the required user ID and username.");
-            return;
+async function loginPi() {
+    if (piLoginInProgress) return;
+
+    piLoginInProgress = true;
+    setPiLoginState(true, "Opening Pi sign-in...");
+
+    try {
+        if (!window.Pi) {
+            throw new Error("Pi SDK is not available. Please open this page in Pi Browser and try again.");
         }
 
-        const response = await fetch(API + "/api/pi-auth", {
+        await ensurePiSdkInitialized();
+        setPiLoginState(true, "Approve the sign-in request in Pi Browser...");
+
+        const auth = await Pi.authenticate(
+            ["username", "payments", "wallet_address"]
+        );
+
+        if (!auth || !auth.user?.uid || !auth.user?.username || !auth.accessToken) {
+            throw new Error("Pi did not return the required sign-in details. Please try again.");
+        }
+
+        setPiLoginState(true, "Verifying your Pi account...");
+
+        const response = await fetchPiBackend("/api/pi-auth", {
             method: "POST",
             credentials: "include",
             headers: { "Content-Type": "application/json" },
@@ -845,38 +882,29 @@ async function loginPi(){
             })
         });
 
-        const result = await response.json();
+        const result = await response.json().catch(() => ({}));
 
-        if (!response.ok || !result.success || !result.user) {
-            alert(result.message || "Pi backend authentication failed.");
-            return;
+        if (!response.ok || !result.success || !result.user?.username || !result.user?.uid) {
+            throw new Error(result.message || "Pi account verification failed. Please try again.");
         }
 
-        // Ordinary Pi users are identified by their Pi username.
-        // Registered sellers can be linked to their seller account separately.
         const godomcoworldUsername = result.user.username;
 
-        // Find or create this user's Testnet wallet.
-        const walletResponse = await fetch(API + "/wallet/create", {
+        setPiLoginState(true, "Preparing your Testnet wallet...");
+
+        const walletResponse = await fetchPiBackend("/wallet/create-authenticated", {
             method: "POST",
             credentials: "include",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                username: godomcoworldUsername,
-                network: "testnet"
-            })
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ network: "testnet" })
         });
 
-        const walletResult = await walletResponse.json();
+        const walletResult = await walletResponse.json().catch(() => ({}));
 
         if (!walletResponse.ok || !walletResult.walletId) {
-            alert(
-                "Wallet creation failed:\n" +
-                (walletResult.message || "No wallet ID returned")
+            throw new Error(
+                walletResult.message || "Your Testnet wallet could not be prepared. Please try signing in again."
             );
-            return;
         }
 
         localStorage.setItem("username", godomcoworldUsername);
@@ -885,28 +913,33 @@ async function loginPi(){
         localStorage.setItem("walletNetwork", "testnet");
         localStorage.setItem("walletId_testnet", walletResult.walletId);
 
-        location.href =
-        "welcome.html?" +
-        "username=" + encodeURIComponent(godomcoworldUsername) +
-        "&piUsername=" + encodeURIComponent(result.user.username) +
-        "&uid=" + encodeURIComponent(result.user.uid) +
-        "&network=testnet" +
-        "&wallet=" + encodeURIComponent(walletResult.walletId) +
-        "";
+        setPiLoginState(true, "Sign-in successful. Entering Godomcoworld...");
 
-    }catch(err){
-
-        console.error(err);
-
-        alert(
-            "ERROR:\n" +
-            err.message
+        location.replace(
+            "welcome.html?" +
+            "username=" + encodeURIComponent(godomcoworldUsername) +
+            "&piUsername=" + encodeURIComponent(result.user.username) +
+            "&uid=" + encodeURIComponent(result.user.uid) +
+            "&network=testnet" +
+            "&wallet=" + encodeURIComponent(walletResult.walletId)
         );
 
+    } catch (err) {
+        console.error("Pi sign-in error:", err);
+
+        let message = err?.message || "An unexpected sign-in error occurred.";
+
+        if (err?.name === "AbortError") {
+            message = "The server took too long to respond. Please try signing in again.";
+        } else if (err instanceof TypeError) {
+            message = "Could not connect to the Godomcoworld server. Check your connection and try again.";
+        }
+
+        setPiLoginState(false, message);
+        alert(message);
+        piLoginInProgress = false;
     }
-
 }
-
 </script>
 
 <script>
