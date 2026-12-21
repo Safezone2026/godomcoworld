@@ -852,6 +852,9 @@ async function loginPi() {
     if (piLoginInProgress) return;
 
     piLoginInProgress = true;
+    let piLoginStage = "Checking Pi SDK";
+    const piLoginStartedAt = Date.now();
+
     setPiLoginState(true, "Opening Pi sign-in...");
 
     try {
@@ -859,9 +862,11 @@ async function loginPi() {
             throw new Error("Pi SDK is not available. Please open this page in Pi Browser and try again.");
         }
 
+        piLoginStage = "Pi SDK initialisation";
         await ensurePiSdkInitialized();
         setPiLoginState(true, "Approve the sign-in request in Pi Browser...");
 
+        piLoginStage = "Pi authentication and permission approval";
         const auth = await Pi.authenticate(
             ["username", "payments", "wallet_address"]
         );
@@ -872,6 +877,7 @@ async function loginPi() {
 
         setPiLoginState(true, "Verifying your Pi account...");
 
+        piLoginStage = "Godomcoworld backend identity verification";
         const response = await fetchPiBackend("/api/pi-auth", {
             method: "POST",
             credentials: "include",
@@ -892,6 +898,7 @@ async function loginPi() {
 
         setPiLoginState(true, "Preparing your Testnet wallet...");
 
+        piLoginStage = "Testnet wallet preparation";
         const walletResponse = await fetchPiBackend("/wallet/create-authenticated", {
             method: "POST",
             credentials: "include",
@@ -915,6 +922,7 @@ async function loginPi() {
 
         setPiLoginState(true, "Sign-in successful. Entering Godomcoworld...");
 
+        piLoginStage = "Redirecting to welcome page";
         location.replace(
             "welcome.html?" +
             "username=" + encodeURIComponent(godomcoworldUsername) +
@@ -925,9 +933,18 @@ async function loginPi() {
         );
 
     } catch (err) {
-        console.error("Pi sign-in error:", err);
+        const elapsedMs = Date.now() - piLoginStartedAt;
+        const errorName = err?.name || "UnknownError";
+        const errorMessage = err?.message || "An unexpected sign-in error occurred.";
 
-        let message = err?.message || "An unexpected sign-in error occurred.";
+        console.error("[PI SIGN-IN DIAGNOSTIC]", {
+            stage: piLoginStage,
+            errorName,
+            errorMessage,
+            elapsedMs
+        });
+
+        let message = errorMessage;
 
         if (err?.name === "AbortError") {
             message = "The server took too long to respond. Please try signing in again.";
@@ -935,8 +952,11 @@ async function loginPi() {
             message = "Could not connect to the Godomcoworld server. Check your connection and try again.";
         }
 
-        setPiLoginState(false, message);
-        alert(message);
+        const diagnosticMessage =
+            "Sign-in failed during: " + piLoginStage + "\n\n" + message;
+
+        setPiLoginState(false, diagnosticMessage);
+        alert(diagnosticMessage);
         piLoginInProgress = false;
     }
 }
