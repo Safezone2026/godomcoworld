@@ -1616,19 +1616,6 @@ async function sendPi() {
     localStorage.removeItem(pendingKey);
   }
 
-  // One-time recovery for the existing Testnet π0.50 withdrawal.
-  if (
-    !pendingRequest &&
-    String(currentNetwork).toLowerCase() === "testnet" &&
-    walletId === "WALLET-0078C232"
-  ) {
-    pendingRequest = {
-      requestKey: "ad9bd247-1b25-4949-a082-e997e352f324",
-      amount: 0.5
-    };
-    localStorage.setItem(pendingKey, JSON.stringify(pendingRequest));
-  }
-
   const amountText = prompt(
     pendingRequest
       ? "A previous Pi send is awaiting confirmation. Enter the same amount to retry:"
@@ -2566,20 +2553,17 @@ async function requestWithdrawal(){
   }
 }
 
-// WITHDRAWAL HISTORY 
-async function loadWithdrawals(){
+// WITHDRAWAL HISTORY
+let withdrawalRefreshTimer = null;
+let withdrawalRefreshInFlight = false;
 
-  console.log("loadWithdrawals()", {
-    walletId,
-    currentNetwork
-  });
+async function loadWithdrawals(){
 
   if(!walletId){
     return;
   }
 
   try{
-
     const res = await fetch(
       API +
       "/withdrawals?network=" +
@@ -2589,43 +2573,25 @@ async function loadWithdrawals(){
     const data = await res.json();
 
     if(!res.ok || !Array.isArray(data)){
-
-      document.getElementById(
-        "withdrawHistory"
-      ).innerHTML =
+      document.getElementById("withdrawHistory").innerHTML =
         "<p>Unable to load withdrawal history.</p>";
-
       return;
     }
 
-    const userData =
-      data.filter(
-        w => w.wallet_id === walletId
-      );
-
-    if(userData.length === 0){
-
-      document.getElementById(
-        "withdrawHistory"
-      ).innerHTML =
-        "<p>No withdrawal requests yet.</p>";
-
-      return;
-    }
+    const userData = data.filter(
+      w => String(w.wallet_id) === String(walletId)
+    );
 
     function escapeHtml(value){
-
       return String(value ?? "")
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#039;");
-
     }
 
     function symbol(currency){
-
       return currency === "PI"
         ? "π"
         : currency === "USD"
@@ -2633,83 +2599,185 @@ async function loadWithdrawals(){
           : currency === "NG"
             ? "₦"
             : "";
-
     }
 
-    document.getElementById(
-      "withdrawHistory"
-    ).innerHTML = userData.map(w => {
+    // Clear a saved request only after its matching payout is completed.
+    if(String(currentNetwork).toLowerCase() === "testnet"){
+      const pendingKey = "pendingPiSend_" + walletId;
 
-      const currency =
-        w.currency || "NG";
+      try{
+        const savedRequest = JSON.parse(
+          localStorage.getItem(pendingKey) || "null"
+        );
 
-      const amount =
-        Number(w.amount ?? 0);
+        if(savedRequest && savedRequest.requestKey){
+          const matchingWithdrawal = userData.find(w =>
+            w.method === "pi_blockchain" &&
+            w.currency === "PI" &&
+            w.request_key === savedRequest.requestKey
+          );
 
-      const amountDisplay =
-        Number.isFinite(amount)
+          if(
+            matchingWithdrawal &&
+            String(matchingWithdrawal.status).toLowerCase() === "completed"
+          ){
+            localStorage.removeItem(pendingKey);
+          }
+        }
+      }catch(error){
+        console.warn("Unable to check saved Pi send request:", error);
+      }
+    }
+
+    const unfinishedPiSend = userData.some(w => {
+      if(
+        w.method !== "pi_blockchain" ||
+        w.currency !== "PI"
+      ){
+        return false;
+      }
+
+      const status = String(w.status || "").toLowerCase();
+
+      return status !== "completed" &&
+             status !== "failed" &&
+             status !== "rejected" &&
+             status !== "cancelled";
+    });
+
+    // Poll only while a blockchain Pi withdrawal is unfinished.
+    if(unfinishedPiSend && !withdrawalRefreshTimer){
+      withdrawalRefreshTimer = setInterval(async () => {
+        if(withdrawalRefreshInFlight) return;
+
+        withdrawalRefreshInFlight = true;
+
+        try{
+          await loadWithdrawals();
+        }finally{
+          withdrawalRefreshInFlight = false;
+        }
+      }, 15000);
+    }else if(!unfinishedPiSend && withdrawalRefreshTimer){
+      clearInterval(withdrawalRefreshTimer);
+      withdrawalRefreshTimer = null;
+    }
+
+    if(userData.length === 0){
+      document.getElementById("withdrawHistory").innerHTML =
+        "<p>No withdrawal requests yet.</p>";
+      return;
+    }
+
+    document.getElementById("withdrawHistory").innerHTML =
+      userData.map(w => {
+
+        const currency = w.currency || "NG";
+        const amount = Number(w.amount ?? 0);
+
+        const amountDisplay = Number.isFinite(amount)
           ? symbol(currency) +
             amount.toLocaleString(undefined,{
-              minimumFractionDigits:
-                currency === "PI" ? 6 : 2,
-              maximumFractionDigits:
-                currency === "PI" ? 8 : 2
+              minimumFractionDigits: currency === "PI" ? 6 : 2,
+              maximumFractionDigits: currency === "PI" ? 8 : 2
             })
           : symbol(currency) + "0";
 
-      const created =
-        w.created_at
+        const created = w.created_at
           ? new Date(w.created_at).toLocaleString()
           : "Unknown date";
 
-      const destination =
-        w.method === "bank"
-          ? (
-              "Bank: " +
-              escapeHtml(w.bank_name || "") +
-              "<br>Account: " +
-              escapeHtml(w.account_number || "")
-            )
-          : (
-              "Crypto/Pi address: " +
-              escapeHtml(w.crypto_address || "")
-            );
+        const destination =
+          w.method === "bank"
+            ? (
+                "Bank: " +
+                escapeHtml(w.bank_name || "") +
+                "<br>Account: " +
+                escapeHtml(w.account_number || "")
+              )
+            : (
+                "Crypto/Pi address: " +
+                escapeHtml(w.crypto_address || "")
+              );
 
-      return `
-        <div
-          style="
-            padding:12px;
-            margin:8px 0;
-            border:1px solid #333;
-            border-radius:10px;
-          "
-        >
-          <b>💸 Withdrawal</b>
-          <br>
-          Amount: ${amountDisplay}
-          <br>
-          Method: ${escapeHtml(w.method || "")}
-          <br>
-          ${destination}
-          <br>
-          Status: ${escapeHtml(w.status || "unknown")}
-          <br>
-          <small>${escapeHtml(created)}</small>
-        </div>
-      `;
+        const isPiSend =
+          w.method === "pi_blockchain" &&
+          currency === "PI";
 
-    }).join("");
+        const status = String(w.status || "unknown").toLowerCase();
+        const stage = String(w.payout_stage || "").toLowerCase();
+
+        let payoutMessage = "";
+
+        if(isPiSend){
+          if(status === "completed"){
+            payoutMessage = "Blockchain payout completed.";
+          }else if(
+            stage === "recovery_claimed" ||
+            stage === "payment_recovered" ||
+            stage === "payout_uncertain" ||
+            stage === "recovery_required"
+          ){
+            payoutMessage =
+              "Automatic recovery is active. Your original payout is being reconciled; do not submit another payment.";
+          }else if(status === "processing" || status === "pending"){
+            payoutMessage =
+              "Your Pi payout is being processed. Automatic recovery will continue if confirmation is delayed.";
+          }else if(status === "failed" || status === "rejected"){
+            payoutMessage = "Payout failed. Check the recorded withdrawal status.";
+          }else{
+            payoutMessage = "Payout status: " + status;
+          }
+        }
+
+        const requestReference =
+          isPiSend && w.request_key
+            ? "<br>Request reference: " +
+              escapeHtml(w.request_key)
+            : "";
+
+        const transactionReference =
+          isPiSend && w.blockchain_txid
+            ? "<br>Blockchain transaction ID: <code>" +
+              escapeHtml(w.blockchain_txid) +
+              "</code>"
+            : "";
+
+        return `
+          <div
+            style="
+              padding:12px;
+              margin:8px 0;
+              border:1px solid #333;
+              border-radius:10px;
+              overflow-wrap:anywhere;
+            "
+          >
+            <b>💸 Withdrawal</b>
+            <br>
+            Amount: ${amountDisplay}
+            <br>
+            Method: ${escapeHtml(w.method || "")}
+            <br>
+            ${destination}
+            <br>
+            Status: ${escapeHtml(w.status || "unknown")}
+            ${payoutMessage
+              ? "<br><strong>" + escapeHtml(payoutMessage) + "</strong>"
+              : ""}
+            ${requestReference}
+            ${transactionReference}
+            <br>
+            <small>${escapeHtml(created)}</small>
+          </div>
+        `;
+      }).join("");
 
   }catch(err){
 
-    console.error(
-      "Withdrawal history error:",
-      err
-    );
+    console.error("Withdrawal history error:", err);
 
-    document.getElementById(
-      "withdrawHistory"
-    ).innerHTML =
+    document.getElementById("withdrawHistory").innerHTML =
       "<p>Unable to load withdrawal history.</p>";
 
   }
