@@ -834,6 +834,13 @@ function setPiLoginState(loading, message) {
     if (status) status.textContent = message || "";
 }
 
+// Wake the Testnet backend without delaying sign-in.
+fetch(API + "/api/ping", {
+    method: "GET",
+    cache: "no-store",
+    credentials: "omit"
+}).catch(() => {});
+
 async function fetchPiBackend(path, options, timeoutMs = 25000) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -886,7 +893,7 @@ async function loginPi() {
                 accessToken: auth.accessToken,
                 network: "testnet"
             })
-        });
+        }, 60000);
 
         const result = await response.json().catch(() => ({}));
 
