@@ -863,6 +863,30 @@ async function loginPi() {
     const piLoginStartedAt = Date.now();
     let piStageStartedAt = piLoginStartedAt;
     const piStageTimings = {};
+    let piTelemetryUsername = null;
+
+    function reportPiSigninPerformance(result, failedStage, errorName) {
+        const report = {
+            username: piTelemetryUsername,
+            result,
+            totalMs: Date.now() - piLoginStartedAt,
+            stages: piStageTimings,
+            failedStage: failedStage || null,
+            errorName: errorName || null
+        };
+
+        try {
+            fetch(API + "/api/testnet/pi-signin-performance", {
+                method: "POST",
+                credentials: "include",
+                keepalive: true,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(report)
+            }).catch(() => {});
+        } catch (_) {
+            // Telemetry must never interrupt Pi sign-in.
+        }
+    }
 
     function markPiStage(nextStage) {
         piStageTimings[piLoginStage] = Date.now() - piStageStartedAt;
@@ -890,6 +914,8 @@ async function loginPi() {
             throw new Error("Pi did not return the required sign-in details. Please try again.");
         }
 
+        piTelemetryUsername = auth.user.username;
+
         setPiLoginState(true, "Verifying your Pi account...");
 
         markPiStage("Godomcoworld backend identity verification");
@@ -910,6 +936,7 @@ async function loginPi() {
         }
 
         const godomcoworldUsername = result.user.username;
+        piTelemetryUsername = godomcoworldUsername;
 
         setPiLoginState(true, "Preparing your Testnet wallet...");
 
@@ -939,7 +966,10 @@ async function loginPi() {
 
         markPiStage("Redirecting to welcome page");
         piStageTimings[piLoginStage] = Date.now() - piStageStartedAt;
+        reportPiSigninPerformance("success", null, null);
+
         console.info("[PI SIGN-IN PERFORMANCE]", {
+            username: piTelemetryUsername,
             stages: piStageTimings,
             totalMs: Date.now() - piLoginStartedAt,
             result: "success"
@@ -959,6 +989,8 @@ async function loginPi() {
         const elapsedMs = Date.now() - piLoginStartedAt;
         const errorName = err?.name || "UnknownError";
         const errorMessage = err?.message || "An unexpected sign-in error occurred.";
+
+        reportPiSigninPerformance("failure", piLoginStage, errorName);
 
         console.error("[PI SIGN-IN DIAGNOSTIC]", {
             stage: piLoginStage,
