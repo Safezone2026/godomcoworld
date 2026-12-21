@@ -861,6 +861,14 @@ async function loginPi() {
     piLoginInProgress = true;
     let piLoginStage = "Checking Pi SDK";
     const piLoginStartedAt = Date.now();
+    let piStageStartedAt = piLoginStartedAt;
+    const piStageTimings = {};
+
+    function markPiStage(nextStage) {
+        piStageTimings[piLoginStage] = Date.now() - piStageStartedAt;
+        piLoginStage = nextStage;
+        piStageStartedAt = Date.now();
+    }
 
     setPiLoginState(true, "Opening Pi sign-in...");
 
@@ -869,11 +877,11 @@ async function loginPi() {
             throw new Error("Pi SDK is not available. Please open this page in Pi Browser and try again.");
         }
 
-        piLoginStage = "Pi SDK initialisation";
+        markPiStage("Pi SDK initialisation");
         await ensurePiSdkInitialized();
         setPiLoginState(true, "Approve the sign-in request in Pi Browser...");
 
-        piLoginStage = "Pi authentication and permission approval";
+        markPiStage("Pi authentication and permission approval");
         const auth = await Pi.authenticate(
             ["username", "payments", "wallet_address"]
         );
@@ -884,7 +892,7 @@ async function loginPi() {
 
         setPiLoginState(true, "Verifying your Pi account...");
 
-        piLoginStage = "Godomcoworld backend identity verification";
+        markPiStage("Godomcoworld backend identity verification");
         const response = await fetchPiBackend("/api/pi-auth", {
             method: "POST",
             credentials: "include",
@@ -905,7 +913,7 @@ async function loginPi() {
 
         setPiLoginState(true, "Preparing your Testnet wallet...");
 
-        piLoginStage = "Testnet wallet preparation";
+        markPiStage("Testnet wallet preparation");
         const walletResponse = await fetchPiBackend("/wallet/create-authenticated", {
             method: "POST",
             credentials: "include",
@@ -929,7 +937,14 @@ async function loginPi() {
 
         setPiLoginState(true, "Sign-in successful. Entering Godomcoworld...");
 
-        piLoginStage = "Redirecting to welcome page";
+        markPiStage("Redirecting to welcome page");
+        piStageTimings[piLoginStage] = Date.now() - piStageStartedAt;
+        console.info("[PI SIGN-IN PERFORMANCE]", {
+            stages: piStageTimings,
+            totalMs: Date.now() - piLoginStartedAt,
+            result: "success"
+        });
+
         location.replace(
             "welcome.html?" +
             "username=" + encodeURIComponent(godomcoworldUsername) +
@@ -940,6 +955,7 @@ async function loginPi() {
         );
 
     } catch (err) {
+        piStageTimings[piLoginStage] = Date.now() - piStageStartedAt;
         const elapsedMs = Date.now() - piLoginStartedAt;
         const errorName = err?.name || "UnknownError";
         const errorMessage = err?.message || "An unexpected sign-in error occurred.";
@@ -948,6 +964,7 @@ async function loginPi() {
             stage: piLoginStage,
             errorName,
             errorMessage,
+            stages: piStageTimings,
             elapsedMs
         });
 
