@@ -2619,7 +2619,7 @@ async function loadWithdrawals(){
 
           if(
             matchingWithdrawal &&
-            String(matchingWithdrawal.status).toLowerCase() === "completed"
+            ["completed", "refunded"].includes(String(matchingWithdrawal.status).toLowerCase())
           ){
             localStorage.removeItem(pendingKey);
           }
@@ -2642,7 +2642,8 @@ async function loadWithdrawals(){
       return status !== "completed" &&
              status !== "failed" &&
              status !== "rejected" &&
-             status !== "cancelled";
+             status !== "cancelled" &&
+             status !== "refunded";
     });
 
     // Poll only while a blockchain Pi withdrawal is unfinished.
@@ -2712,6 +2713,9 @@ async function loadWithdrawals(){
         if(isPiSend){
           if(status === "completed"){
             payoutMessage = "Blockchain payout completed.";
+          }else if(status === "refunded"){
+            payoutMessage =
+              "Your Pi send was refunded to your Godomcoworld internal wallet. You can start a new Send Pi transaction.";
           }else if(
             stage === "recovery_claimed" ||
             stage === "payment_recovered" ||
