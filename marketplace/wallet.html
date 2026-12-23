@@ -1700,7 +1700,11 @@ async function sendPi() {
       return;
     }
 
-    if (data.pending || res.status === 202) {
+    if (
+        data.status === "processing" ||
+        data.pending ||
+        res.status === 202
+      ) {
       alert(
         (data.message || "Your Pi payout is being processed.") +
         "\n\nRequest ID: " + pendingRequest.requestKey
@@ -1722,7 +1726,7 @@ async function sendPi() {
 
     alert(
       "Connection interrupted. Your request ID has been preserved. " +
-      "Retry the same amount to check or resume the payout."
+      "Your withdrawal will continue through automatic processing. You do not need to create another withdrawal request."
     );
   }
 }
