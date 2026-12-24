@@ -44,9 +44,29 @@
   .product-card img {
     width: 100%;
     max-width: 170px;
-    height: clamp(105px, 30vw, 170px);
+    height: clamp(90px, 22vw, 125px);
     object-fit: cover;
-    margin-bottom: 5px;
+    margin-bottom: 3px;
+  }
+
+  .product-card h4 {
+    width: 100%;
+    margin: 4px 0;
+    font-size: 14px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+
+  .product-card > p {
+    width: 100%;
+    margin: 3px 0;
+    font-size: 11px;
+    line-height: 1.25;
+  }
+
+  .product-card .seller-location {
+    font-size: 10px;
+    line-height: 1.2;
   }
   form {
     max-width: calc(100% - 20px);
@@ -88,10 +108,13 @@
   white-space: normal;
   overflow-wrap: anywhere;
   word-break: break-word;
-  line-height: 1.45;
-  max-height: 6.5em;
+  line-height: 1.3;
+  max-height: 2.6em;
   overflow: hidden;
-  margin: 8px 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin: 4px 0;
 }
 </style>
 
@@ -301,9 +324,14 @@ function displayProducts() {
 
     const div = document.createElement('div');
     div.className = 'product-card';
-console.log("FULL PRODUCT:", JSON.stringify(product, null, 2));
+
     div.innerHTML = `
-      <img src="${API_URL}${product.imagePath}" alt="${product.name}">
+      <img
+        src="${API_URL}${product.imagePath}"
+        alt="${product.name}"
+        loading="eager"
+        decoding="async"
+      >
       <h4>${product.name}</h4>
 
       <p class="product-description">

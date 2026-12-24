@@ -93,7 +93,7 @@ async function loadProduct() {
              style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
         </div>
         <h2>${product.name}</h2>
-        <p>${product.description}</p>
+        <p style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;">${product.description || "No description available."}</p>
         <h3 style="font-size:24px;">
           π${pi.toFixed(8)}
         </h3>
