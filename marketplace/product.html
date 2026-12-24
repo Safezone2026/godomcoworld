@@ -108,7 +108,22 @@ async function loadProduct() {
     const mainImage = document.getElementById("productMainImage");
     const thumbnails = document.getElementById("productImageThumbnails");
 
-    if (galleryImages.length > 1 && mainImage && thumbnails) {
+    const productVideoUrl = product.videoPath
+      ? (String(product.videoPath).startsWith("http")
+          ? String(product.videoPath)
+          : "https://godomcoworld-backend-testnet.onrender.com" + String(product.videoPath))
+      : null;
+
+    const mainVideo = document.createElement("video");
+    mainVideo.controls = true;
+    mainVideo.playsInline = true;
+    mainVideo.style.cssText =
+      "display:none;width:100%;max-height:420px;object-fit:contain;border-radius:10px;";
+    if (mainImage && mainImage.parentElement) {
+      mainImage.parentElement.insertBefore(mainVideo, mainImage.nextSibling);
+    }
+
+    if (mainImage && thumbnails) {
       galleryImages.forEach((imageUrl, index) => {
         const thumbnail = document.createElement("button");
         thumbnail.type = "button";
@@ -121,11 +136,29 @@ async function loadProduct() {
 
         thumbnail.appendChild(image);
         thumbnail.addEventListener("click", () => {
+          mainVideo.pause();
+          mainVideo.style.display = "none";
+          mainImage.style.display = "block";
           mainImage.src = imageUrl;
         });
 
         thumbnails.appendChild(thumbnail);
       });
+
+      if (productVideoUrl) {
+        const videoThumbnail = document.createElement("button");
+        videoThumbnail.type = "button";
+        videoThumbnail.textContent = "▶ Video";
+        videoThumbnail.style.cssText =
+          "padding:12px;border:1px solid #ccc;border-radius:6px;background:#222;color:white;cursor:pointer;";
+        videoThumbnail.addEventListener("click", () => {
+          mainImage.style.display = "none";
+          mainVideo.src = productVideoUrl;
+          mainVideo.style.display = "block";
+          mainVideo.play().catch(() => {});
+        });
+        thumbnails.appendChild(videoThumbnail);
+      }
     }
   } catch (err) {
     console.error(err);

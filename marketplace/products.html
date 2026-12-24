@@ -24,26 +24,37 @@
   }
   .logo { font-size: 20px; font-weight: bold; }
   #productList {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
     margin: 10px;
   }
   .product-card {
     background-color: #333;
     border: 1px solid #555;
-    padding: 10px;
-    width: 200px;
+    padding: 8px;
+    width: auto;
+    min-width: 0;
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     align-items: center;
     color: #fff;
   }
   .product-card img {
-    width: 180px;
-    height: 180px;
+    width: 100%;
+    max-width: 170px;
+    height: clamp(105px, 30vw, 170px);
     object-fit: cover;
     margin-bottom: 5px;
+  }
+  form {
+    max-width: calc(100% - 20px);
+    box-sizing: border-box;
+  }
+  @media (max-width: 360px) {
+    #productList { gap: 6px; margin: 6px; }
+    .product-card { padding: 5px; }
   }
   .product-card button {
     margin-top: 5px;
@@ -110,6 +121,18 @@
     <button type="button" id="addProductImageButton">Add product image</button>
     <small id="productImageCount" style="display:block;margin-top:6px;">0/8 images selected</small>
     <div id="productImagePreviews" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;"></div>
+  </div>
+  <div class="product-video-picker" style="margin:10px 0;">
+    <input type="file" id="productVideoInput"
+      accept="video/mp4,video/webm,video/quicktime" hidden />
+    <button type="button" id="addProductVideoButton">Add product video (optional)</button>
+    <small id="productVideoStatus" style="display:block;margin-top:6px;">
+      No video selected. Maximum size: 50 MB.
+    </small>
+    <video id="productVideoPreview" controls playsinline
+      style="display:none;width:100%;max-width:320px;margin-top:8px;"></video>
+    <button type="button" id="removeProductVideoButton"
+      style="display:none;">Remove video</button>
   </div>
   <input type="number" id="weight" placeholder="Weight (kg)" min="0" step="any">
   <select name="category" required>
@@ -742,6 +765,72 @@ if (productImagesInput && addProductImageButton) {
   renderProductImageSelections();
 }
 
+
+  const productVideoInput = document.getElementById("productVideoInput");
+  const addProductVideoButton = document.getElementById("addProductVideoButton");
+  const productVideoPreview = document.getElementById("productVideoPreview");
+  const productVideoStatus = document.getElementById("productVideoStatus");
+  const removeProductVideoButton = document.getElementById("removeProductVideoButton");
+  let selectedProductVideo = null;
+  let productVideoPreviewUrl = null;
+
+  function clearProductVideo() {
+    selectedProductVideo = null;
+    if (productVideoPreviewUrl) {
+      URL.revokeObjectURL(productVideoPreviewUrl);
+      productVideoPreviewUrl = null;
+    }
+    if (productVideoPreview) {
+      productVideoPreview.pause();
+      productVideoPreview.removeAttribute("src");
+      productVideoPreview.load();
+      productVideoPreview.style.display = "none";
+    }
+    if (productVideoInput) productVideoInput.value = "";
+    if (productVideoStatus) {
+      productVideoStatus.textContent =
+        "No video selected. Maximum size: 50 MB.";
+    }
+    if (removeProductVideoButton) {
+      removeProductVideoButton.style.display = "none";
+    }
+  }
+
+  if (addProductVideoButton && productVideoInput) {
+    addProductVideoButton.addEventListener("click", () => productVideoInput.click());
+
+    productVideoInput.addEventListener("change", () => {
+      const file = productVideoInput.files && productVideoInput.files[0];
+      if (!file) return;
+
+      const allowedTypes = ["video/mp4", "video/webm", "video/quicktime"];
+      if (!allowedTypes.includes(file.type)) {
+        alert("Please select an MP4, WebM, or QuickTime video.");
+        clearProductVideo();
+        return;
+      }
+
+      if (file.size > 50 * 1024 * 1024) {
+        alert("The product video must not exceed 50 MB.");
+        clearProductVideo();
+        return;
+      }
+
+      clearProductVideo();
+      selectedProductVideo = file;
+      productVideoPreviewUrl = URL.createObjectURL(file);
+      productVideoPreview.src = productVideoPreviewUrl;
+      productVideoPreview.style.display = "block";
+      productVideoStatus.textContent =
+        file.name + " (" + (file.size / (1024 * 1024)).toFixed(2) + " MB)";
+      removeProductVideoButton.style.display = "inline-block";
+    });
+  }
+
+  if (removeProductVideoButton) {
+    removeProductVideoButton.addEventListener("click", clearProductVideo);
+  }
+
 if (form) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -762,6 +851,10 @@ formData.delete("images");
 selectedProductImages.forEach(file => {
   formData.append("images", file, file.name);
 });
+if (selectedProductVideo) {
+  formData.append("video", selectedProductVideo, selectedProductVideo.name);
+}
+
 
     // Product price is entered directly in Pi.
     const piPrice = Number(formData.get("price"));
@@ -835,10 +928,17 @@ selectedProductImages.forEach(file => {
       const result = await response.json();
       statusDiv.textContent = result.message;
 
-      if (result.product) loadProducts();
+      if (response.ok && result.product) {
+        loadProducts();
 
-      form.reset();
-      document.querySelector('input[name="sellerUsername"]').value = currentSellerUsername;
+        form.reset();
+        selectedProductImages.length = 0;
+        renderProductImageSelections();
+        clearProductVideo();
+
+        const sellerUsernameInput = document.querySelector('input[name="sellerUsername"]');
+        if (sellerUsernameInput) sellerUsernameInput.value = currentSellerUsername;
+      }
 
     } catch (err) {
       console.error(err);
